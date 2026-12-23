@@ -15,6 +15,7 @@ const Service = z.strictObject({
   /** Extra fields to mask, such as "customerName" or "customer.name". */
   mask: z.array(z.string().trim().min(1)).optional(),
 });
+export type Service = z.infer<typeof Service>;
 const ServiceMap = z.record(z.string(), Service);
 
 export const serviceMapPath = (folder: string) => join(folder, "services.json");
