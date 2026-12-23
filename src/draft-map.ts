@@ -111,8 +111,14 @@ async function writeDraft(options: Options) {
     throw new Error("No key is saved. First run: bun run save-key <dt|api>");
   }
 
+  // The params hold no customer data, so they are recorded as they are.
   const call: Call = (input) =>
-    callTencent(input, options, new AbortController().signal);
+    callTencent(
+      input,
+      options,
+      new AbortController().signal,
+      (input as { params: unknown }).params,
+    );
   const unsampled: string[] = [];
   const perAccount = await Promise.all(
     ACCOUNTS.map(async (account): Promise<[string, Service][]> => {

@@ -1,11 +1,11 @@
 import { z } from "zod";
 import { check, type Options } from "./guard.ts";
+import { clock, WIB } from "./records.ts";
 import { readServices, serviceMapPath } from "./services.ts";
 
 const PAGE = 1000; // CLS returns at most this many raw rows per call.
 const MAX_ROWS = 10_000; // And this many per query.
 const TRACE_ID_BATCH = 100; // Keeps a query well under CLS's 12 KB.
-const WIB = 7 * 60 * 60 * 1000;
 const UNITS = { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 };
 
 const Time = z.string().transform((text, context) => {
@@ -49,10 +49,6 @@ async function readService(folder: string, name: string) {
     `Unknown service "${name}". Known services: ${Object.keys(map).join(", ")}`,
   );
 }
-
-/** A time as "YYYY-MM-DDTHH:MM:SS.sss" at the given distance from UTC. */
-const clock = (time: number, offset: number) =>
-  new Date(time + offset).toISOString().slice(0, -1);
 
 type Log = {
   Time: number;

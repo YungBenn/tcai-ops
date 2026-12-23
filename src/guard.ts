@@ -2,6 +2,7 @@ import { join, resolve } from "node:path";
 import { CommonClient } from "tencentcloud-sdk-nodejs-common";
 import { z } from "zod";
 import allowlistJson from "./allowlist.json";
+import { RecordFailed, recorded } from "./records.ts";
 
 export type Options = {
   /** Folder in the user's home directory that holds all private data. */
@@ -107,7 +108,9 @@ export function keyProblem(code = ""): "clock" | "key" | undefined {
 
 type TencentError = { code?: string; httpCode?: number; message: string };
 
-function canRetry({ code, httpCode }: TencentError) {
+function canRetry(error: TencentError) {
+  if (error instanceof RecordFailed) return false;
+  const { code, httpCode } = error;
   if (code) {
     return /^(RequestLimitExceeded(\..+)?|LimitExceeded\.LogSearch|FailedOperation\.ReadQpsLimit)$/.test(
       code,
@@ -190,6 +193,8 @@ export async function callTencent(
   input: unknown,
   { folder, fakeApi }: Options,
   signal: AbortSignal,
+  /** The params for the call record: masked, and never with real identifiers. */
+  recordedParams: unknown,
 ): Promise<unknown> {
   const call = check(Call, input, "Invalid tencent call");
 
@@ -218,9 +223,18 @@ export async function callTencent(
     try {
       return await withRetries(async () => {
         signal.throwIfAborted();
-        return client.request(action, params, { signal });
+        const sent = {
+          account,
+          action: call.action,
+          params: recordedParams,
+          signal,
+        };
+        return recorded(folder, sent, () =>
+          client.request(action, params, { signal }),
+        );
       }, signal);
     } catch (error) {
+      if (error instanceof RecordFailed) throw new CallFailed(error.message);
       const { code, httpCode, message } = error as TencentError;
       // Only the code is shown for a key, because the message may repeat it.
       switch (keyProblem(code)) {

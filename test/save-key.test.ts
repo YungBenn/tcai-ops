@@ -112,6 +112,22 @@ test("the first key is saved after the user confirms its account ID", async () =
   expect(requests[0]?.headers.get("x-tc-token")).toBe(TOKEN);
 });
 
+test("the call that checks a key is recorded without the key or its account ID", async () => {
+  await run(["dt"], [...paste(), YES]);
+  const [file = ""] = readdirSync(join(folder, "records"));
+  const record = await Bun.file(join(folder, "records", file)).text();
+  expect(JSON.parse(record)).toMatchObject({
+    account: "dt",
+    action: "sts.GetCallerIdentity",
+    params: {},
+    requestId: "r1",
+    status: "ok",
+  });
+  for (const value of ["fake-", "100001"]) {
+    expect(record).not.toContain(value);
+  }
+});
+
 test("all three values can be pasted at once", async () => {
   const { exitCode } = await run(
     ["dt"],
@@ -127,7 +143,7 @@ test.skipIf(process.platform === "win32")(
     await run(["dt"], [...paste(), YES]);
     expect(statSync(join(folder, "keys.json")).mode & 0o777).toBe(0o600);
     expect(statSync(folder).mode & 0o777).toBe(0o700);
-    expect(readdirSync(folder)).toEqual(["keys.json"]);
+    expect(readdirSync(folder).sort()).toEqual(["keys.json", "records"]);
   },
 );
 
@@ -170,7 +186,7 @@ test.each([
 test("a key saved from a second terminal during the confirmation is kept", async () => {
   const other = { ...SAVED, accountId: "200002" };
   await run(["dt"], [...paste(), YES], () => {
-    mkdirSync(folder);
+    mkdirSync(folder, { recursive: true });
     writeFileSync(join(folder, "keys.json"), JSON.stringify({ api: other }));
   });
   expect(Object.keys(await keyFile().json()).sort()).toEqual(["api", "dt"]);

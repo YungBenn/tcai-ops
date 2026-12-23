@@ -218,9 +218,12 @@ test("the real value stays hidden where masking alone would miss it", async () =
 test("a stand-in from an earlier session is refused, and none is saved", async () => {
   const phone = await standInFor({ msg: "081234567890" });
   await cls(`a:${phone}`);
-  for (const file of readdirSync(folder)) {
-    const saved = readFileSync(join(folder, file), "utf8");
-    expect(saved).not.toMatch(/81234567890|phone_/);
+  const all = readdirSync(folder, { recursive: true, withFileTypes: true });
+  for (const file of all.filter((entry) => entry.isFile())) {
+    const saved = readFileSync(join(file.parentPath, file.name), "utf8");
+    expect(saved).not.toContain("81234567890");
+    // Call records name stand-ins, but never what is behind them.
+    if (!file.name.endsWith(".jsonl")) expect(saved).not.toContain("phone_");
   }
   received.length = 0;
 

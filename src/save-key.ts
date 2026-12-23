@@ -13,6 +13,7 @@ import {
   readKeys,
   tencentClient,
 } from "./guard.ts";
+import { RecordFailed, recorded } from "./records.ts";
 
 type Account = (typeof ACCOUNTS)[number];
 
@@ -85,7 +86,7 @@ async function promptAndSave(account: Account, options: Options) {
       secretKey: await askValue("SecretKey"),
       token: await askValue("Session token"),
     };
-    const accountId = await fetchAccountId(key, options);
+    const accountId = await fetchAccountId(account, key, options);
     const saved = await readKeys(options.folder);
     refuseWrongAccount(saved, account, accountId);
     if (!saved[account]?.accountId) {
@@ -111,12 +112,22 @@ async function promptAndSave(account: Account, options: Options) {
   }
 }
 
-async function fetchAccountId(key: Key, { fakeApi }: Options) {
+async function fetchAccountId(
+  account: Account,
+  key: Key,
+  { folder, fakeApi }: Options,
+) {
   try {
     const client = tencentClient("sts", "2018-08-13", key, fakeApi);
-    return Identity.parse(await client.request("GetCallerIdentity", {}))
-      .AccountId;
+    const sent = { account, action: "sts.GetCallerIdentity", params: {} };
+    const identity = await recorded(folder, sent, () =>
+      client.request("GetCallerIdentity", {}),
+    );
+    return Identity.parse(identity).AccountId;
   } catch (error) {
+    if (error instanceof RecordFailed) {
+      throw new Error(`${error.message}. Nothing was saved.`);
+    }
     // Only the code is shown, because Tencent's message may repeat the key.
     const { code, message } = error as { code?: string; message: string };
     const problem = keyProblem(code);

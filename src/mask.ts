@@ -380,7 +380,14 @@ function maskWith(secret: string, rules: Rules, seen: Seen) {
           : word,
     );
 
-  return { text, mask: (response: unknown) => mask(response), reveal, error };
+  return {
+    text,
+    mask: (response: unknown) => mask(response),
+    // All of it was written by the script, so no field is passed over.
+    params: (written: unknown) => mask(written, "", "", true),
+    reveal,
+    error,
+  };
 }
 
 // ---- The secret behind the stand-ins ----

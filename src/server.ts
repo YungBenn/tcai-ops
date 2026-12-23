@@ -11,6 +11,7 @@ import {
   type Options,
 } from "./guard.ts";
 import { loadMasker } from "./mask.ts";
+import { deleteOldRecords } from "./records.ts";
 import { runScript } from "./sandbox.ts";
 import type { Seen } from "./stand-ins.ts";
 
@@ -54,6 +55,11 @@ type SearchCall = {
 };
 
 export async function serve(options: Options) {
+  // Also here, so that they go even when no call is made. A failure mustn't stop
+  // the server: the next call reports it.
+  await deleteOldRecords(options.folder).catch((error) =>
+    console.error(error.message),
+  );
   // Kept between scripts, so a stand-in can be used in a later one.
   const seen: Seen = new Map();
   const server = new McpServer({ name: "tcai-ops", version: "0.1.0" });
@@ -76,12 +82,16 @@ export async function serve(options: Options) {
       const tencent = async (call: unknown) => {
         const rules = await masker.rulesFor(call);
         const { params } = (call ?? {}) as SearchCall;
+        // Records hold the params as the script wrote them, never as sent.
+        const written = () => rules.params(params ?? {});
         // Outside the try, because these errors name only stand-ins.
         const real = params
           ? { ...(call as SearchCall), params: rules.reveal(params) }
           : call;
         try {
-          return rules.mask(await callTencent(real, options, ended.signal));
+          return rules.mask(
+            await callTencent(real, options, ended.signal, written()),
+          );
         } catch (error) {
           // Tencent can echo the query in an error.
           if (error instanceof Error)

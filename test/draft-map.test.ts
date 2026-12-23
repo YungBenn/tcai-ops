@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import {
   answerWith,
@@ -107,6 +107,15 @@ test("the draft lists every searchable topic of each saved account", async () =>
     gateway: entry("api", "t-gateway"),
   });
   expect(await mapFile().exists()).toBe(false);
+});
+
+test("its calls to Tencent are recorded", async () => {
+  tencentHas({ dt: [topic("order-service", "t-order")], api: [] });
+  await draft();
+  const [file = ""] = readdirSync(join(folder, "records"));
+  const records = await Bun.file(join(folder, "records", file)).text();
+  expect(records).toContain('"action":"cls.DescribeTopics"');
+  expect(records).toContain('"action":"cls.SearchLog"');
 });
 
 test("an account without a saved key is named and not called", async () => {
