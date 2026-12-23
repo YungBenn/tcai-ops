@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "tcai-ops": {
+      "type": "stdio",
+      "command": "bun",
+      "args": ["--no-env-file", "--config=empty.toml", "src/main.ts"],
+      "env": {}
+    }
+  }
+}

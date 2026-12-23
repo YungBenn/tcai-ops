@@ -1,7 +1,25 @@
+# Dependencies and build output
 node_modules/
 dist/
+coverage/
 *.exe
+*.zip
+*.log
+
+# Secrets and private data. These belong in ~/.config/tcai-ops, so this only
+# guards against a copy that ends up here.
 .env*
+keys.json
+keys.*.tmp
+stand-in-secret*
+services.json
+services.draft.json
+records/
+*.jsonl
+
+# Local tools and OS files
+.claude/
 .DS_Store
+
 # Names companies, so it stays local
 *research.md
