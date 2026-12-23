@@ -6,7 +6,7 @@ import {
 
 export async function runScript(
   script: string,
-  tencent: (call: unknown) => Promise<unknown>,
+  functions: Record<string, (call: unknown) => Promise<unknown>>,
 ): Promise<{ text: string; isError: boolean }> {
   // Each script gets its own WebAssembly instance, which is garbage collected
   // as a whole. So handles need no disposing, and a call that is answered after
@@ -15,24 +15,26 @@ export async function runScript(
   let finished = false;
 
   const parse = vm.unwrapResult(vm.evalCode("JSON.parse"));
-  const hostFunction = vm.newFunction("tencent", (callHandle) => {
-    const answer = vm.newPromise();
-    tencent(callHandle && vm.dump(callHandle))
-      .then(
-        (value) => {
-          const json = vm.newString(JSON.stringify(value));
-          answer.resolve(
-            vm.unwrapResult(vm.callFunction(parse, vm.undefined, json)),
-          );
-        },
-        (error: Error) => answer.reject(vm.newError(error.message)),
-      )
-      .then(() => {
-        if (!finished) vm.runtime.executePendingJobs();
-      });
-    return answer.handle;
-  });
-  vm.setProp(vm.global, "tencent", hostFunction);
+  for (const [name, call] of Object.entries(functions)) {
+    const hostFunction = vm.newFunction(name, (callHandle) => {
+      const answer = vm.newPromise();
+      call(callHandle && vm.dump(callHandle))
+        .then(
+          (value) => {
+            const json = vm.newString(JSON.stringify(value));
+            answer.resolve(
+              vm.unwrapResult(vm.callFunction(parse, vm.undefined, json)),
+            );
+          },
+          (error: Error) => answer.reject(vm.newError(error.message)),
+        )
+        .then(() => {
+          if (!finished) vm.runtime.executePendingJobs();
+        });
+      return answer.handle;
+    });
+    vm.setProp(vm.global, name, hostFunction);
+  }
 
   const failed = (error: QuickJSHandle) => {
     const thrown = vm.dump(error);
