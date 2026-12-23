@@ -8,15 +8,15 @@
 - 06: Replace customer identifiers and remove secrets
 - 09: Save a CloudShell key safely
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Spec:** `../spec.md`
 
-- [ ] The draft lists every searchable log topic in each saved account, with its account and topic ID
-- [ ] Accounts with more topics than fit on one page are listed completely
-- [ ] Field names for trace ID, level and message are guessed from a sample row and left empty when unclear
-- [ ] The draft is a valid service map that works after the user corrects it
-- [ ] An existing service map is never overwritten. The draft goes to a separate file
-- [ ] Topics with the same name in both accounts are both kept
-- [ ] The command prints no log content
-- [ ] One account failing doesn't stop the other
+- [x] The draft lists every searchable log topic in each saved account, with its account and topic ID
+- [x] Accounts with more topics than fit on one page are listed completely
+- [x] Field names for trace ID, level and message are guessed from a sample row and left empty when unclear
+- [x] The draft is a valid service map that works after the user corrects it
+- [x] An existing service map is never overwritten. The draft goes to a separate file
+- [x] Topics with the same name in both accounts are both kept
+- [x] The command prints no log content
+- [x] One account failing doesn't stop the other
