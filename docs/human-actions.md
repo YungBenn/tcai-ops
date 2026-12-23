@@ -1,0 +1,16 @@
+# Human actions
+
+Steps only the user can do. The guide is [setup-windows.md](setup-windows.md).
+
+- [ ] Install TCAI Ops on the Windows work laptop (blocks: ticket 12)
+  1. Follow steps 1 to 6 of the guide: check what the laptop allows, copy the code, run `bun run check`, save both keys, add the deny rules, add the server to Claude Code.
+  2. Keep the output of `bun run check` and anything that behaved differently from the guide. Never paste keys or log lines into a chat.
+  Verify: `bun run check` ends with `0 fail`, and `/mcp` in Claude Code shows `tcai-ops` connected with one tool, `execute`.
+- [ ] Draft and correct the service map (blocks: ticket 12)
+  1. Follow step 7 of the guide.
+  2. Name the gateway topic and one ITDT service that shares its trace ID.
+  Verify: a search on that service returns rows.
+- [ ] Run the live test (blocks: ticket 12)
+  1. Follow step 8 of the guide, starting on a non-prod ITDT topic or with one narrow production query.
+  2. Note the result of each of its 5 checks, without customer data.
+  Verify: one `execute` call matches gateway 5xx errors with the service's errors, the matches are right in the CLS console, and no answer shows a real identifier or secret.

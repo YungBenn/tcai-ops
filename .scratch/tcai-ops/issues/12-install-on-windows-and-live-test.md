@@ -16,7 +16,7 @@
 
 **Spec:** `../spec.md`
 
-- [ ] A setup guide covers install, adding TCAI Ops to Claude Code, saving keys, drafting the service map, and the Claude Code deny rule for the key file and stand-in secret
+- [x] A setup guide covers install, adding TCAI Ops to Claude Code, saving keys, drafting the service map, and the Claude Code deny rule for the key file and stand-in secret
 - [ ] The user confirms the laptop has Bun or may install it, can reach GitHub and the npm registry, and may hold a personal private repo. If Bun or the registry is blocked, one compiled Windows executable is used instead
 - [ ] All tests pass on Windows
 - [ ] The hidden key prompt works in the user's Windows terminal
