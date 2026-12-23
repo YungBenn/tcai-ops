@@ -8,6 +8,8 @@ export type Options = {
   folder: string;
   /** Address of the fake Tencent API. Only test code may set this. */
   fakeApi?: string;
+  /** Shorter time limit for a script. Only test code may set this. */
+  timeLimitMs?: number;
 };
 
 export const ACCOUNTS = ["dt", "api"] as const;
@@ -115,14 +117,18 @@ function canRetry({ code, httpCode }: TencentError) {
   return !httpCode || [429, 502, 503, 504].includes(httpCode);
 }
 
-async function withRetries<T>(send: () => Promise<T>): Promise<T> {
+async function withRetries<T>(
+  send: () => Promise<T>,
+  signal: AbortSignal,
+): Promise<T> {
   const start = Date.now();
   for (const delay of RETRY_DELAYS) {
     try {
       return await send();
     } catch (error) {
       const late = Date.now() - start > RETRY_WITHIN;
-      if (late || !canRetry(error as TencentError)) throw error;
+      if (signal.aborted || late || !canRetry(error as TencentError))
+        throw error;
       // The random part keeps parallel calls from retrying together.
       await Bun.sleep(delay * (1 + Math.random() / 2));
     }
@@ -183,6 +189,7 @@ export function tencentClient(
 export async function callTencent(
   input: unknown,
   { folder, fakeApi }: Options,
+  signal: AbortSignal,
 ): Promise<unknown> {
   const call = check(Call, input, "Invalid tencent call");
 
@@ -209,7 +216,10 @@ export async function callTencent(
     const key = await readKey(folder, account);
     const client = tencentClient(product, allowed.version, key, fakeApi);
     try {
-      return await withRetries(() => client.request(action, params));
+      return await withRetries(async () => {
+        signal.throwIfAborted();
+        return client.request(action, params, { signal });
+      }, signal);
     } catch (error) {
       const { code, httpCode, message } = error as TencentError;
       // Only the code is shown for a key, because the message may repeat it.

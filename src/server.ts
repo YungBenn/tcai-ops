@@ -38,6 +38,7 @@ Customer data is masked before the script sees it. A customer identifier becomes
 SQL that names a masked or secret field is refused, even inside quotes. Use that word in the search part, before the first |.
 Use Promise.all to run several calls in parallel. At most 10 run at once.
 Nothing else is available: no files, network, environment variables, imports or timers.
+A script is stopped after 60 seconds, including waiting, or at 256 MB of memory.
 
 Example:
   const gateway = await cls({ service: "gateway", query: "status:>=500" });
@@ -66,11 +67,12 @@ export async function serve(options: Options) {
       const masker = await loadMasker(options.folder);
       const warn = (warning: string) =>
         warnings.add(masker.text(`Warning: ${warning}`));
+      const ended = new AbortController();
       // Everything read from Tencent passes here, so nothing real gets further.
       const tencent = async (call: unknown) => {
         const rules = await masker.rulesFor(call);
         try {
-          return rules.mask(await callTencent(call, options));
+          return rules.mask(await callTencent(call, options, ended.signal));
         } catch (error) {
           // Tencent can echo the query in an error.
           if (error instanceof Error) error.message = rules.text(error.message);
@@ -86,9 +88,9 @@ export async function serve(options: Options) {
           return instead;
         }
       };
-      const { text, isError } = await runScript(script, {
+      const functions = {
         // A search made directly has to be as honest as one made by cls.
-        tencent: async (call) => {
+        tencent: async (call: unknown) => {
           const response = await orElse(null, tencent(call));
           if (response === null) return null;
           const { action, account, params } = call as SearchCall;
@@ -103,11 +105,23 @@ export async function serve(options: Options) {
           }
           return response;
         },
-        cls: (call) => orElse([], queryCls(call, options, tencent, warn)),
-      });
-      const body = formatAnswer(isError ? masker.text(text) : text, warn);
-      const answer = [...warnings, body].join("\n");
-      return { content: [{ type: "text", text: answer }], isError };
+        cls: (call: unknown) =>
+          orElse([], queryCls(call, options, tencent, warn)),
+      };
+      try {
+        const { text, isError } = await runScript(
+          script,
+          functions,
+          options.timeLimitMs,
+        );
+        const body = formatAnswer(isError ? masker.text(text) : text, warn);
+        const answer = [...warnings, body].join("\n");
+        return { content: [{ type: "text", text: answer }], isError };
+      } finally {
+        // Calls the script left behind would hold up the next script. Ended
+        // only now, so that they add no warnings to this answer.
+        ended.abort();
+      }
     },
   );
   await server.connect(new StdioServerTransport());

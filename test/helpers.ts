@@ -59,7 +59,7 @@ export async function execute(script: string) {
 }
 
 // Bun loads this module once for all test files, so each file calls this.
-export function useServer() {
+export function useServer(...serverArgs: string[]) {
   beforeEach(async () => {
     folder = mkdtempSync(join(tmpdir(), "tcai-ops-"));
     await Bun.write(join(folder, "keys.json"), JSON.stringify(KEYS));
@@ -81,7 +81,11 @@ export function useServer() {
           : Response.json({ Response: answered });
       },
     });
-    client = await connect("test/server.ts", [folder, api.url.href]);
+    client = await connect("test/server.ts", [
+      folder,
+      api.url.href,
+      ...serverArgs,
+    ]);
   });
 
   afterEach(async () => {
