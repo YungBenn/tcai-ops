@@ -3,6 +3,10 @@ import { serve } from "../src/server.ts";
 
 if (process.env.FROM_DOTENV) throw new Error("The server loaded a .env file");
 
-const [folder, fakeApi] = process.argv.slice(2);
+const [folder, fakeApi, timeLimitMs] = process.argv.slice(2);
 if (!folder || !fakeApi) throw new Error("Usage: server.ts <folder> <fakeApi>");
-await serve({ folder, fakeApi });
+await serve({
+  folder,
+  fakeApi,
+  timeLimitMs: timeLimitMs ? Number(timeLimitMs) : undefined,
+});

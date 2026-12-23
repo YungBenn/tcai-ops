@@ -16,6 +16,7 @@ Available to the script:
     account: ${ACCOUNTS.join(" or ")} (required)
 Use Promise.all to run several calls in parallel.
 Nothing else is available: no files, network, environment variables, imports or timers.
+A script is stopped after 60 seconds, including waiting, or at 256 MB of memory.
 
 Example:
   const to = Date.now();
@@ -37,8 +38,10 @@ export async function serve(options: Options) {
       }),
     },
     async ({ script }) => {
-      const { text, isError } = await runScript(script, (call) =>
-        callTencent(call, options),
+      const { text, isError } = await runScript(
+        script,
+        (call) => callTencent(call, options),
+        options.timeLimitMs,
       );
       return { content: [{ type: "text", text }], isError };
     },

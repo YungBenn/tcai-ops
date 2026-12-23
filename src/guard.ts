@@ -8,6 +8,8 @@ export type Options = {
   folder: string;
   /** Address of the fake Tencent API. Only test code may set this. */
   fakeApi?: string;
+  /** Shorter time limit for a script. Only test code may set this. */
+  timeLimitMs?: number;
 };
 
 export const ACCOUNTS = ["dt", "api"] as const;
