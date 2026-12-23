@@ -118,7 +118,7 @@ The first version proves one path end to end: find gateway errors in IT API, fin
 
 - The allowlist is a committed file, generated from Tencent's API spec and reviewed by hand (ADR 0002). It also holds each action's parameters, which are checked before sending.
 - The first allowlist: `cls.SearchLog`, `cls.DescribeLogContext`, `cls.DescribeLogHistogram`, `cls.DescribeTopics`.
-- `sts.GetCallerIdentity` is used only when saving a key. Scripts can't call it.
+- `cam.GetUserAppId` is used only when saving a key, to get its account ID. `sts.GetCallerIdentity` refuses the type of key CloudShell gives. Scripts can't call it.
 - Keys stay in the guard and are re-read on every call. The sandbox never sees them.
 
 ### Masking

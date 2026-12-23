@@ -13,7 +13,10 @@ import { ROOT } from "./helpers.ts";
 
 // Longer than the 1,024 bytes a terminal accepts per line outside raw mode.
 const TOKEN = `fake-token-${"t".repeat(3000)}`;
-const PASTED = ["fake-id", "fake-secret", TOKEN];
+const PASTED = `TENCENTCLOUD_SECURITY_TOKEN=${TOKEN}
+TENCENTCLOUD_TOKEN=${TOKEN}
+TENCENTCLOUD_SECRET_ID=fake-id
+TENCENTCLOUD_SECRET_KEY=fake-secret`;
 const SAVED = { secretId: "fake-id", secretKey: "fake-secret", token: TOKEN };
 
 let temp: string;
@@ -26,7 +29,7 @@ beforeEach(() => {
   temp = mkdtempSync(join(tmpdir(), "tcai-ops-"));
   folder = join(temp, "tcai-ops"); // The command has to create it.
   requests = [];
-  answer = () => ({ AccountId: "100001", RequestId: "r1" });
+  answer = () => ({ Uin: "300003", OwnerUin: "100001", RequestId: "r1" });
   api = Bun.serve({
     port: 0,
     hostname: "127.0.0.1",
@@ -87,11 +90,7 @@ async function run(
   return { screen, exitCode };
 }
 
-const paste = (values = PASTED): [string, string][] => [
-  ["SecretId", `${values[0]}\r`],
-  ["SecretKey", `${values[1]}\r`],
-  ["Session token", `${values[2]}\r`],
-];
+const paste = (text = PASTED): [string, string][] => [["Paste", `${text}\r`]];
 const YES: [string, string] = ["yes", "yes\r"];
 
 const keyFile = () => Bun.file(join(folder, "keys.json"));
@@ -106,9 +105,9 @@ test("the first key is saved after the user confirms its account ID", async () =
     dt: { ...SAVED, accountId: "100001" },
   });
   expect(requests).toHaveLength(1);
-  expect(requests[0]?.url).toBe("http://sts.intl.tencentcloudapi.com/");
-  expect(requests[0]?.headers.get("x-tc-action")).toBe("GetCallerIdentity");
-  expect(requests[0]?.headers.get("x-tc-version")).toBe("2018-08-13");
+  expect(requests[0]?.url).toBe("http://cam.intl.tencentcloudapi.com/");
+  expect(requests[0]?.headers.get("x-tc-action")).toBe("GetUserAppId");
+  expect(requests[0]?.headers.get("x-tc-version")).toBe("2019-01-16");
   expect(requests[0]?.headers.get("x-tc-token")).toBe(TOKEN);
 });
 
@@ -118,7 +117,7 @@ test("the call that checks a key is recorded without the key or its account ID",
   const record = await Bun.file(join(folder, "records", file)).text();
   expect(JSON.parse(record)).toMatchObject({
     account: "dt",
-    action: "sts.GetCallerIdentity",
+    action: "cam.GetUserAppId",
     params: {},
     requestId: "r1",
     status: "ok",
@@ -128,10 +127,45 @@ test("the call that checks a key is recorded without the key or its account ID",
   }
 });
 
-test("all three values can be pasted at once", async () => {
+const prompt = "[cloudshell@TencentCloudshell ~]$";
+test.each([
+  [
+    "with the command and prompt around it",
+    `${prompt} env | grep TENCENTCLOUD\n${PASTED}\n${prompt} `,
+  ],
+  ["with long values cut into lines", PASTED.replace(/t{80}/g, "$&\n")],
+  [
+    "in another order, with other variables",
+    `HOME=/root\nTENCENTCLOUD_REGION=x\n${PASTED.split("\n").reverse().join("\nTERM=xterm\n")}`,
+  ],
+  [
+    "with one copy of the token and Windows line ends",
+    PASTED.split("\n").slice(1).join("\r\n"),
+  ],
+])("the output can be pasted %s", async (_, text) => {
+  const { exitCode } = await run(["dt"], [...paste(text), YES]);
+  expect(exitCode).toBe(0);
+  expect((await keyFile().json()).dt).toMatchObject(SAVED);
+});
+
+test("a paste without a last line end waits for Enter", async () => {
   const { exitCode } = await run(
     ["dt"],
-    [["SecretId", `${PASTED.join("\n")}\n`], YES],
+    [["Paste", PASTED], ["Press Enter", "\r"], YES],
+  );
+  expect(exitCode).toBe(0);
+  expect((await keyFile().json()).dt).toMatchObject(SAVED);
+});
+
+test("a missing variable is named and can be pasted after", async () => {
+  const [first = "", ...rest] = PASTED.split("\n").reverse();
+  const { exitCode } = await run(
+    ["dt"],
+    [
+      ...paste(rest.join("\n")),
+      ["missing: TENCENTCLOUD_SECRET_KEY", `${first}\r`],
+      YES,
+    ],
   );
   expect(exitCode).toBe(0);
   expect((await keyFile().json()).dt).toMatchObject(SAVED);
@@ -175,7 +209,7 @@ test.each([
 ])("%s is rejected and the file stays unchanged", async (_, name, id) => {
   await seed({ dt: { ...SAVED, accountId: name === "api" ? id : "100001" } });
   const before = await keyFile().text();
-  answer = () => ({ AccountId: id, RequestId: "r1" });
+  answer = () => ({ Uin: "300003", OwnerUin: id, RequestId: "r1" });
   const { screen, exitCode } = await run([name], paste());
   expect(screen).toContain(id);
   expect(screen).toContain("Nothing was saved");
@@ -196,6 +230,7 @@ test.each([
   ["AuthFailure.TokenFailure", "invalid or has expired"],
   ["AuthFailure.SignatureExpire", "clock"],
   ["InternalError", "InternalError"],
+  ["InvalidParameter.AccessKeyNotSupport", "couldn't check this key"],
 ])("nothing is saved when Tencent answers %s", async (Code, shown) => {
   // Tencent may echo the key, so its own message must not be shown.
   answer = () => ({
@@ -209,11 +244,11 @@ test.each([
   expect(await keyFile().exists()).toBe(false);
 });
 
-test("a value that can't be a key is refused before sending", async () => {
-  const { screen, exitCode } = await run(
-    ["dt"],
-    [["SecretId", "fake-id with spaces\r"]],
-  );
+test.each([
+  ["a value with spaces", PASTED.replace("fake-id", "fake-id with spaces")],
+  ["two different tokens", PASTED.replace("ttt\n", "\n")],
+])("%s is refused before sending", async (_, text) => {
+  const { screen, exitCode } = await run(["dt"], paste(text));
   expect(screen).toContain("Nothing was saved");
   expect(exitCode).toBe(1);
   expect(requests).toEqual([]);
@@ -230,7 +265,7 @@ test.each([[[]], [["ess"]], [["dt", "fake-secret"]]])(
 
 test("without an interactive terminal the command refuses to run", async () => {
   const child = Bun.spawn(command(["dt"]), {
-    stdin: new Blob([`${PASTED.join("\n")}\nyes\n`]),
+    stdin: new Blob([`${PASTED}\nyes\n`]),
     stdout: "pipe",
     stderr: "pipe",
   });

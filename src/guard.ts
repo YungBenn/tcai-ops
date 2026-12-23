@@ -127,7 +127,7 @@ export function keyProblem(
   }
   // The key is fine, but its user lacks a permission.
   if (!code || code === "AuthFailure.UnauthorizedOperation") return undefined;
-  return /^AuthFailure|AccessKey/.test(code)
+  return /^AuthFailure/.test(code)
     ? `The key for ${account} is invalid or has expired (${code}). ${refresh}`
     : undefined;
 }

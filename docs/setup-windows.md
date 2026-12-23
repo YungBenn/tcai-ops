@@ -68,7 +68,7 @@ bun run save-key dt
 bun run save-key api
 ```
 
-At each prompt paste one value from CloudShell (SecretId, SecretKey, session token) and press Enter. Nothing you paste is shown. The first time, check the account ID in the console and type `yes`.
+In CloudShell, run `env | grep TENCENTCLOUD` and copy its whole output. Paste it at the prompt and press Enter. Nothing you paste is shown, so never paste it anywhere else. The first time, check the account ID in the console and type `yes`.
 
 Keys, the service map and call records are kept in `%USERPROFILE%\.config\tcai-ops`, outside the code. CloudShell keys expire. When one does, run `save-key` again; no restart is needed.
 

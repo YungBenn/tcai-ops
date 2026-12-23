@@ -18,7 +18,23 @@ import {
 } from "./guard.ts";
 import { RecordFailed, recorded } from "./records.ts";
 
-const Identity = z.object({ AccountId: z.string().min(1) });
+// What `env | grep TENCENTCLOUD` prints in CloudShell. It has the token twice.
+const VARIABLES = [
+  { field: "secretId", label: "TENCENTCLOUD_SECRET_ID", name: /^SECRET_ID$/ },
+  {
+    field: "secretKey",
+    label: "TENCENTCLOUD_SECRET_KEY",
+    name: /^SECRET_KEY$/,
+  },
+  {
+    field: "token",
+    label: "TENCENTCLOUD_TOKEN",
+    name: /^(?:SECURITY_|SESSION_)?TOKEN$/,
+  },
+] as const;
+const PASTE_ENDS_MS = 300; // A paste arrives without pauses this long.
+
+const Identity = z.object({ OwnerUin: z.string().min(1) });
 
 export async function saveKey(args: string[], options: Options) {
   try {
@@ -54,39 +70,84 @@ async function promptAndSave(account: Account, options: Options) {
     process.exit(1);
   };
   readline.once("close", cancel); // Ctrl+C, Ctrl+D or a closed terminal
-  // Buffers lines, so all three values can also be pasted at once.
   const lines = readline[Symbol.asyncIterator]();
+  // Shared, because the paste ends while the next line is already awaited.
+  let next = lines.next();
   const ask = async (prompt: string) => {
     process.stdout.write(prompt);
     let line = "";
     while (!line) {
-      const next = await lines.next();
-      if (next.done) return cancel();
-      line = next.value.trim();
+      const read = await next;
+      if (read.done) return cancel();
+      next = lines.next();
+      line = read.value.trim();
     }
     process.stdout.write("\n");
     return line;
   };
-  const askValue = async (name: string) => {
-    const value = await ask(`${name}: `);
-    // Also keeps the value out of errors about invalid HTTP headers.
-    if (!/^[\x21-\x7e]+$/.test(value)) {
-      throw new Error(
-        `The ${name} has spaces or characters that a key never has. Nothing was saved.`,
-      );
+  /** Reads the pasted variables, in any order and with other text around them. */
+  const readPaste = async () => {
+    const found = new Map<string, string>();
+    let current = "";
+    let hint = "";
+    while (true) {
+      const line = await Promise.race([next, Bun.sleep(PASTE_ENDS_MS)]);
+      if (line) {
+        if (line.done) return cancel();
+        next = lines.next();
+        const text = line.value.trim();
+        const [, name, value = ""] =
+          /^(?:export )?TENCENTCLOUD_(\w+)=(.*)$/.exec(text) ?? [];
+        if (name) {
+          current = name;
+          found.set(name, value);
+        } else if (current && /^[\w+/.~*-]+={0,2}$/.test(text)) {
+          // A long value can be copied as several lines.
+          found.set(current, found.get(current) + text);
+        } else if (text) current = "";
+        continue;
+      }
+      const missing = VARIABLES.filter(
+        ({ name }) =>
+          ![...found].some(([key, value]) => name.test(key) && value),
+      ).map(({ label }) => label);
+      let now = "";
+      // The last line is only complete after Enter.
+      if (readline.line) now = "Press Enter to finish.";
+      else if (!missing.length) return found;
+      else if (found.size) now = `Still missing: ${missing.join(", ")}`;
+      if (now && now !== hint) console.log(now);
+      hint = now;
     }
-    return value;
+  };
+  const askKey = async () => {
+    const found = await readPaste();
+    const values = VARIABLES.map(({ field, label, name }) => {
+      const [value = "", ...others] = [...found]
+        .filter(([key, value]) => name.test(key) && value)
+        .map(([, value]) => value);
+      // Also keeps the value out of errors about invalid HTTP headers.
+      if (!/^[\x21-\x7e]+$/.test(value)) {
+        throw new Error(
+          `${label} has spaces or characters that a key never has. Nothing was saved.`,
+        );
+      }
+      if (others.some((other) => other !== value)) {
+        throw new Error(
+          "The two copies of the token differ, so part of it wasn't copied. Copy the whole output again. Nothing was saved.",
+        );
+      }
+      return [field, value];
+    });
+    return Object.fromEntries(values) as Key;
   };
 
   try {
     console.log(
-      `Paste the CloudShell key for ${account}. What you type or paste stays hidden.`,
+      `Saving the CloudShell key for ${account}. In CloudShell run: env | grep TENCENTCLOUD
+Paste its whole output here, then press Enter. It stays hidden.`,
     );
-    const key = {
-      secretId: await askValue("SecretId"),
-      secretKey: await askValue("SecretKey"),
-      token: await askValue("Session token"),
-    };
+    const key = await askKey();
     const accountId = await fetchAccountId(account, key, options);
     const saved = await readKeys(options.folder);
     refuseWrongAccount(saved, account, accountId);
@@ -119,12 +180,13 @@ async function fetchAccountId(
   { folder, fakeApi }: Options,
 ) {
   try {
-    const client = tencentClient("sts", "2018-08-13", key, fakeApi);
-    const sent = { account, action: "sts.GetCallerIdentity", params: {} };
+    // Not sts.GetCallerIdentity, which refuses the type of key CloudShell gives.
+    const client = tencentClient("cam", "2019-01-16", key, fakeApi);
+    const sent = { account, action: "cam.GetUserAppId", params: {} };
     const identity = await recorded(folder, sent, () =>
-      client.request("GetCallerIdentity", {}),
+      client.request("GetUserAppId", {}),
     );
-    return Identity.parse(identity).AccountId;
+    return Identity.parse(identity).OwnerUin;
   } catch (error) {
     if (error instanceof RecordFailed) {
       throw new Error(`${error.message}. Nothing was saved.`);
