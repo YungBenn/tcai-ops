@@ -271,6 +271,35 @@ test("many trace IDs are searched in batches, newest rows first", async () => {
   expect(queries[2]).toStartWith(`trace_id:"id200" OR `);
 });
 
+test("batches of trace IDs stay under CLS's 12 KB as they are sent", async () => {
+  // As trace IDs, phone numbers are masked, and sent in every way of writing them.
+  const phones = Array.from({ length: 150 }, (_, i) => `0812345678${i + 100}`);
+  answerWith(() =>
+    found(
+      received.length === 1 ? phones.map((trace_id) => log({ trace_id })) : [],
+    ),
+  );
+  const long = "x".repeat(13_000);
+  const { isError } = await execute(`
+    const ids = (await cls({ ${ORDER} })).map((row) => row.traceId);
+    const uuids = Array.from({ length: 150 }, (_, i) => "a".repeat(150) + i);
+    await cls({ ${ORDER}, traceIds: [...ids, "${long}", ...uuids] });`);
+  expect(isError).toBe(false);
+  const queries = sent()
+    .slice(1)
+    .map((body) => body.QueryString as string);
+  const sizes = queries.map((query) => Buffer.byteLength(query));
+  expect(sizes.filter((size) => size > 12_000)).toHaveLength(1);
+  const all = queries.join();
+  expect(queries.find((query) => query.includes(long))).toBe(
+    `(level:ERROR) AND (trace_id:"${long}")`,
+  );
+  for (const phone of phones) expect(all).toContain(`"${phone}"`);
+  for (let i = 0; i < 150; i++) {
+    expect(all).toContain(`"${"a".repeat(150)}${i}"`);
+  }
+});
+
 test("a larger limit pages until it is reached", async () => {
   answerWith(() =>
     found(

@@ -202,6 +202,16 @@ test("1 MB of hostile text is masked quickly", async () => {
     "Bearer ",
     "-----BEGIN ",
     "0f8fad5b-",
+    "password=x|",
+    "password=a;b",
+    "Cookie: a|",
+    "customerName=B - ",
+    "customerName=B;",
+    "[customerName=B(",
+    "Customer(",
+    "Customer(name=B, ",
+    "20261223 0",
+    "62 21 ",
   ]) {
     answerWith(() => found({ msg: part.repeat(1_000_000 / part.length) }));
     const { text, isError } = await execute(
@@ -594,4 +604,223 @@ test("the tool description explains stand-ins", async () => {
   const { tools } = await client.listTools();
   expect(tools[0]?.description).toContain("stand-in");
   expect(tools[0]?.description).toContain("[removed]");
+});
+
+/** What a script gets to see of many messages at once. */
+async function seenAll(messages: string[]): Promise<string[]> {
+  answerWith(() => found(...messages.map((msg) => ({ msg }))));
+  const { text, isError } = await execute(
+    `return JSON.stringify((await ${search()}).Results.map((r) => JSON.parse(r.LogJson).msg))`,
+  );
+  expect(isError).toBe(false);
+  const json = text.slice(text.indexOf('"['));
+  return JSON.parse(JSON.parse(json));
+}
+const setMask = async (...mask: string[]) => {
+  const file = Bun.file(join(folder, "services.json"));
+  const map = await file.json();
+  map.orders.mask = mask;
+  await Bun.write(file, JSON.stringify(map));
+};
+
+test.each([
+  "20261223-091530-123456",
+  "20261223-081530-123456",
+  "req-81234567890-7f",
+  "REQ-0912345678",
+  "REQ-081234567890",
+])("the trace ID %s stays intact in its own field", async (id) => {
+  const log = { request_id: id };
+  expect(await seen(log)).toEqual(log);
+});
+
+test.each(["081234567890", "0812-3456-7890", "02112345678"])(
+  "a trace ID field that holds only the phone number %s is masked",
+  async (id) => {
+    expect((await seen({ request_id: id })).request_id).toMatch(PHONE);
+  },
+);
+
+test.each([
+  ["6221-1234-5678", true],
+  ["62 21 1234 5678", true],
+  ["(62) 21 12345678", true],
+  ["+62 21 1234 5678", true],
+  ["+622112345000", true],
+  ["021-1234-5678", true],
+  ["021 1234 5678", true],
+  ["(0251) 321-234", true],
+  ["20261223 02112345678", true],
+  ["20261223 0812 3456 7890", true],
+  ["20261223 081234567890", true],
+  ["n=12,081234567890", true],
+  // Without a + these look like an amount.
+  ["62500000000", false],
+  ["62 500 000 000", false],
+])("%s is a phone number: %s", async (text, isPhone) => {
+  expect(/phone_[a-p]{16}/.test(await seenText(text))).toBe(isPhone);
+});
+
+// No customer data and no secrets, so nothing may change.
+const ORDINARY = [
+  '10.0.0.1 - - [23/Dec/2026:09:15:30 +0700] "GET /orders?page=2 HTTP/1.1" 200 6235 "-" "curl/8.12.1"',
+  '10.0.0.1 - - [23/Dec/2026:09:15:30 +0700] "POST /v1/pay HTTP/1.1" 502 157 "https://shop.example.com/" "Mozilla/5.0 (X11; Linux x86_64) Chrome/81.0.4044.138" 0.812 0.811',
+  "10.0.0.1 200 6235 120 118",
+  "10.0.0.1 200 8123 45 120",
+  "10.0.0.1 200 812 345 678",
+  "10.0.0.1 200 6235 1200 118",
+  "10.0.0.1 8123 45 120 118",
+  "10.0.0.1:8080 10.0.0.12:9092 200 0.045 8412 6250",
+  "20261223 091530123 INFO started",
+  "20261223 021530123456 INFO started",
+  "20261223 091530 123456 INFO started",
+  "20261223 081530 123456 INFO started",
+  "20261223 081530123 200 45",
+  "20261223-091530-123456 INFO started",
+  "20261223 091530.1234567 WARN slow",
+  "2026/12/23 08:15:30 [error] 6212#6212: *81234 upstream timed out (110: Connection timed out) while reading response header from upstream",
+  "2026-12-23 09:15:30.123  INFO 6235 --- [nio-8080-exec-1] c.e.o.OrderController : Completed 200 OK in 812 ms",
+  "2026-12-23T09:15:30.123+07:00 ERROR 1 --- [order-service,4bf92f3577b34da6a3ce929d0e0e4736,00f067aa0ba902b7] c.e.o.Repo : Connection refused",
+  "2026-12-23 09:15:30,123 [main] DEBUG org.hibernate.SQL - select o.id from orders o where o.status=?",
+  "java.lang.IllegalStateException: Order 62351 not found\n\tat com.example.OrderService.find(OrderService.java:812)\n\tat java.base/java.lang.Thread.run(Thread.java:840)",
+  "HikariPool-1 - Connection is not available, request timed out after 30000ms (total=10, active=10, idle=0, waiting=62)",
+  "Order(id=62351, status=PAID, amount=62500000000, items=[Item(sku=A-81, qty=2)])",
+  "Order{id=62351, status='FAILED', reason='stock empty'}",
+  '{"level":"info","ts":1782198306.007,"caller":"http/server.go:812","msg":"request done","status":200,"bytes":6235,"dur_ms":118}',
+  'x {"level":30,"time":1782198306007,"pid":6235,"hostname":"order-7f9c","msg":"done","responseTime":81.2}',
+  "time=2026-12-23T09:15:30.123+07:00 level=ERROR msg=timeout service=orders attempt=3 elapsed=8.123456789s",
+  "ERROR [Consumer clientId=consumer-orders-1, groupId=orders] Offset commit failed on partition orders-3 at offset 6235120: The coordinator is not aware of this member.",
+  "topic=orders partition=3 offset=6235120118 lag=812345 epoch=62",
+  "kafka orders-3 6235120 6235238 118 consumer-orders-1",
+  "ORA-00001: unique constraint (APP.ORDERS_PK) violated",
+  "SQLSTATE[40001]: Serialization failure: 1213 Deadlock found when trying to get lock; try restarting transaction",
+  'ERROR: duplicate key value violates unique constraint "orders_pkey" Detail: Key (id)=(62351) already exists.',
+  "2026-12-23|09:15:30|POST|/orders|500|timeout|6235|120",
+  "2026-12-23;POST;/orders;500;timeout",
+  "2026-12-23\tPOST\t/orders\t500\t6235\t812",
+  "[2026-12-23 09:15:30][order-service][ERROR][timeout to db]",
+  "amount 62500000000",
+  "amount=62500000000.00 currency=IDR fee=6500",
+  "Rp 62.500.000.000 of Rp 812.500.000",
+  "bytes=6235120118 heap=812MB/2048MB gc=45ms",
+  "v8.12.3 build 20261223.1 commit 9f8e7d6 took 812ms",
+  "I1223 09:15:30.123456 6235 controller.go:812] Reconciling pod order-7f9c8d-x2x4z",
+  "exit code 137 after 86400 s, restarted 62 times, next at 1782198306",
+  "GET /health 200 2ms - 6235",
+  "token bucket is full, 200 requests dropped",
+  "authentication failed for client 10.0.0.12: connection reset; retry in 30 s",
+];
+
+test("ordinary log lines don't change", async () => {
+  expect(ORDINARY.length).toBeGreaterThanOrEqual(40);
+  expect(await seenAll(ORDINARY)).toEqual(ORDINARY);
+});
+
+test("customer data and secrets don't survive in the same lines", async () => {
+  const planted: [string, RegExp][] = [
+    ["081234567890", /34567890/],
+    ["+62 812-9457-7891", /9457|7891/],
+    ["0812 9457 7891", /9457|7891/],
+    ["021-1234-5678", /1234-5678/],
+    ["3201234567890123", /320123456/],
+    ["budi.s@example.co.id", /budi/],
+    ["token=Xk9hunter2", /hunter2/],
+    ["password: hunter2", /hunter2/],
+    ["Bearer Xk9hunter2hunter2", /hunter2/],
+  ];
+  for (const [value, real] of planted) {
+    const lines = ORDINARY.flatMap((line) => [
+      `${line} ${value}`,
+      `${value} ${line}`,
+      `${line}|${value}|x`,
+      `[${value}]${line}`,
+      // In the middle, in place of a space.
+      line.replace(/ (?=\S*$)/, ` ${value} `),
+    ]);
+    const shown = await seenAll(lines);
+    expect(shown.filter((line) => real.test(line))).toEqual([]);
+  }
+}, 30_000);
+
+test.each([
+  [
+    "2026-12-23|token=abc|POST|/orders|500|timeout",
+    "|POST|/orders|500|timeout",
+  ],
+  ["token=abc|POST|/orders|500|timeout", "|POST|/orders|500|timeout"],
+  ["2026-12-23|token=abc|timeout", "|timeout"],
+  ["token=abc | POST | timeout", " | POST | timeout"],
+  ["2026-12-23;token=abc;POST;500", ";POST;500"],
+  ["token=abc;POST;/orders;500;timeout", ";POST;/orders;500;timeout"],
+  ["2026-12-23\ttoken=abc\tPOST\t500", "\tPOST\t500"],
+  ["INFO - token=abc - order failed", " - order failed"],
+  [
+    "[token=abc][order-service][ERROR][timeout to db]",
+    "][order-service][ERROR][timeout to db]",
+  ],
+  ["(token=abc)(orders) timeout", ")(orders) timeout"],
+  ["{token=abc}{orders} timeout", "}{orders} timeout"],
+  ['"token=abc","POST","timeout"', '","POST","timeout"'],
+  ["|Cookie: a=abc; b=abc|POST|timeout", "|POST|timeout"],
+  ["[Authorization: Bearer abc][POST]", "][POST]"],
+  [
+    "customerName=Budi | order failed | DB timeout",
+    " | order failed | DB timeout",
+  ],
+  ["customerName=Budi|POST", "|POST"],
+  ["x;customerName=Budi Abc;POST;500", ";POST;500"],
+  ["customerName=Budi; order failed", "; order failed"],
+  ["customerName=Budi - order failed", " - order failed"],
+  ["INFO - customerName=Budi - ERROR x", " - ERROR x"],
+  ["customerName=Budi\tPOST\t500", "\tPOST\t500"],
+  ["[customerName=Budi (x) Abc][ERROR][timeout]", "][ERROR][timeout]"],
+  ["(customerName=Budi Abc) order failed", ") order failed"],
+])("what follows a removed value stays: %s", async (text, rest) => {
+  const shown = await seenText(text);
+  expect(shown).toEndWith(rest);
+  expect(shown).toMatch(/\[removed\]|masked_/);
+  expect(shown).not.toMatch(/abc|Budi/i);
+});
+
+test.each([
+  // Could be one password or one address, so all of it goes.
+  "password=Xk9|hunter2",
+  "password=Xk9;hunter2",
+  "password=Xk9)hunter2",
+  "Cookie: a=1|2|hunter2; b=hunter2",
+  "Cookie: a=1;b=2;c=3;d=hunter2",
+  "user[password]=Xk9]hunter2",
+  "customerName=Jl. Mawar 5 - Hunter2",
+  "customerName=Jl. Mawar 5; Hunter2",
+  "customerName=jl. mawar 5 - hunter2",
+  "customerName=Jl. Mawar 5 - lantai hunter2",
+])("an ambiguous value is removed whole: %s", async (text) => {
+  expect(await seenText(text)).not.toMatch(/hunter2/i);
+});
+
+test.each([
+  ["Customer(name=Budi Santoso, id=1)", ", id=1)"],
+  ["Customer(id=1, name=Budi Santoso) failed", ") failed"],
+  ["Customer{name='Budi Santoso', id=1}", "', id=1}"],
+  ["Customer [name=Budi Santoso, id=1]", ", id=1]"],
+  ["com.x.Order$Customer(name=Budi Santoso, id=1)", ", id=1)"],
+  ["id=7 saved Customer(name=Budi Santoso, id=1)", ", id=1)"],
+  ["buyer=Customer(name=Budi Santoso, id=1)", ", id=1)"],
+  ["customer=Person(name=Budi Santoso, id=1)", ", id=1)"],
+  ["Order(id=2, customer=Person(name=Budi Santoso, id=1))", ", id=1))"],
+  ['&main.Customer{Name:"Budi Santoso", ID:1}', '", ID:1}'],
+])("a dotted extra field is masked in an object: %s", async (text, rest) => {
+  await setMask("customer.name");
+  const shown = await seenText(text);
+  expect(shown).toMatch(/masked_[a-p]{16}/);
+  expect(shown).not.toMatch(/Budi|Santoso/);
+  expect(shown).toEndWith(rest);
+});
+
+test("a dotted extra field leaves other objects alone", async () => {
+  await setMask("customer.name");
+  const text = "Order(customer=Person(id=1), shop=Shop(name=Main Street))";
+  expect(await seenText(text)).toBe(text);
+  const token = "TokenRequest(id=5, type=x)";
+  expect(await seenText(token)).toBe(token);
 });

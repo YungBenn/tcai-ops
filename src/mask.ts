@@ -70,24 +70,45 @@ const removeKnownSecrets = (text: string) =>
 // Digits start here: not inside a longer number, after a decimal point or in
 // the milliseconds of 12:00:05,021. In "%200812" the 20 is a URL-encoded space,
 // not part of the number.
-const START = String.raw`(?:(?<=%[\da-f]{2})|(?<![\d%])(?<!%[\da-f])(?<!\d\.)(?<!:\d\d,))`;
-const digits = (separator: string) => `(?:${separator}\\d){6,9}(?!\\d)`;
+const START = String.raw`(?=[+\d])(?:(?<=%[\da-f]{2})|(?<![\d%])(?<!%[\da-f])(?<!\d\.)(?<!:\d\d,(?=\d{3}(?!\d))))`;
+/** A date before a time, as in 20261223 091530. */
+const AFTER_DATE = String.raw`(?<=(?<!\d)(?:\d\d)?\d\d[-/.]?[01]\d[-/.]?[0-3]\d[\sT_-])`;
+const TIME = String.raw`0\d[0-5]\d[0-5]\d`;
+const NOT_TIME = String.raw`(?!(?=${TIME}(?:\d{3})?(?!\d))${AFTER_DATE})`;
+const NOT_STATUS = String.raw`(?<!(?<!\d)[1-5]\d\d )`;
+// Log columns such as "200 8123 45 120" also start with 8 or 62. With spaces and
+// no 0 or + in front, 8 needs the groups of a phone number, without another phone
+// number starting in them, and neither may follow an HTTP status.
+const NOT_COLUMNS = String.raw`(?=[+0]|(?<=%2B)|${NOT_STATUS}(?:62|8\d{2,3}[ ()-]{1,2}(?!(?:\d{3,4} )?\(?0[2-9]\d{1,2}[ )-]{1,2}\d{3,4}[ -]?\d{3})\d{3}))`;
 /** A mobile number starts with 8, and a landline with its area code. */
-const phone = (separator: string) =>
-  `(?:${[
-    String.raw`(?:(?:\+|00)?62[ ()-]{0,2}0?[ )-]{0,2}|0)?8\d(?:(?<=(?:0|62[ ()-]{0,3})8\d)${separator})?\d`,
-    String.raw`(?:(?:\+|00)62[ ()-]{0,2}0?[ )-]{0,2}|62|0)[2-79]\d`,
-  ].join("|")})${digits(separator)}`;
+const phone = (between: string) => {
+  const separator = between && String.raw`(?:${between}(?=\d\d))?`;
+  const digits = String.raw`(?:${separator}\d){6,9}(?!\d)`;
+  return `(?:${[
+    String.raw`${/ /.test(between) ? NOT_COLUMNS : ""}(?:(?:\+|00)?62[ ()-]{0,2}0?[ )-]{0,2}|0)?8\d(?:(?<=(?:0|62[ ()-]{0,3})8\d)${separator})?\d${digits}`,
+    String.raw`(?:\+|00|(?<=%2B))62[ ()-]{0,2}0?[ )-]{0,2}[2-79]\d${digits}`,
+    // A separator only counts after the area code, unlike in the time 091530 123456.
+    between
+      ? String.raw`0[2-79]\d\d?${between}\d(?:${separator}\d){5,7}(?!\d)`
+      : String.raw`(?!(?=${TIME}\d{6}(?!\d))${AFTER_DATE})0[2-79]\d{8,10}(?!\d)`,
+  ].join("|")})`;
+};
+// ponytail: 62 without + or 00 can also start an amount. It counts as a landline
+// with 11 to 13 digits that don't end in 000, or in groups such as
+// 62 21 1234 5678. An amount such as 62475350125 is masked too.
+const BARE_LANDLINE = String.raw`(?:62[2-79]\d{8,10}|(?=62)${NOT_STATUS}62(?:[ ()-]{1,2}[2-79]\d\d?[ ()-]{1,2}|[2-79]\d\d?-)\d{3,4}[ -]?\d{3,4})(?!\d)(?<!000)`;
 // ponytail: missed are 81.234.567.890 and 62.812.345.678, which could be amounts
 // or IP addresses, and separators other than space, "-", "." and brackets. List
 // the field under "mask" in the service map if a service writes those.
 const DOTTED_PHONE = [
+  // Not a time with a fraction, as in 091530.1234567.
+  String.raw`(?!0\d{5}\.)`,
   // Two dots or a long last part, unlike a decimal number or a time.
   String.raw`(?=\+62|\d+\.\d+\.\d|0\d+\.\d{7})`,
   // A part of four digits, unlike an IP address or an amount.
   String.raw`(?=\+|0|[\d.]*\d{4})`,
   String.raw`(?:(?:(?:\+|00)?62[ .]?|0)?8|(?:(?:\+|00)?62[ .]?|0)[2-79])\d`,
-  digits(String.raw`(?:\.(?=\d{3}))?`),
+  String.raw`(?:(?:\.(?=\d{3}))?\d){6,9}(?!\d)`,
   String.raw`(?!\.\d)`,
 ].join("");
 const IDENTIFIER = new RegExp(
@@ -102,14 +123,15 @@ const IDENTIFIER = new RegExp(
     String.raw`(?<!\d)(?:19|20)\d\d-[01]\d-[0-3]\d(?!\d))`,
     // Written in one piece, then with one kind of separator, then with any. The
     // order keeps a number that follows the phone number out of it.
-    `(?<phone>${START}(?:${phone("")}`,
-    `${phone(String.raw`(?:-(?=\d\d))?`)}(?!-\\d)`,
-    `${phone(String.raw`(?: (?=\d\d))?`)}(?! \\d)`,
-    `${phone(String.raw`(?:[ ()-]{1,2}(?=\d\d))?`)}`,
+    `(?<phone>${START}${NOT_TIME}(?:${phone("")}`,
+    `${phone("-")}(?!-\\d)`,
+    `${phone(" ")}(?! \\d)`,
+    phone("[ ()-]{1,2}"),
+    BARE_LANDLINE,
     DOTTED_PHONE,
     String.raw`\+[1-9](?:[ -]?\d){7,14}(?!\d)))`,
     String.raw`(?<iccid>${START}89\d{16,18}(?!\d))`,
-    String.raw`(?<nik>${START}(?:\d{16}|\d{4}(?:[ -]\d{4}){3})(?!\d))`,
+    String.raw`(?<nik>${START}(?:\d{16}|(?!(?:\d{4}[ -]){2,3}08\d\d[ -]\d{3,4}[ -]\d{3})\d{4}(?:[ -]\d{4}){3})(?!\d))`,
     String.raw`(?<imsi>${START}\d{15}(?!\d))`,
     String.raw`(?<numeric>(?<!\d)\+?\d+(?:@|%40)(?:[\p{L}\p{N}-]+\.)+[\p{L}\p{N}-]{2,})`,
   ].join("|"),
@@ -120,7 +142,10 @@ const IDENTIFIER = new RegExp(
 const looksLikeId = (value: string) =>
   /^[\w.+-]+=*$/.test(value) &&
   removeKnownSecrets(value) === value &&
-  !value.matchAll(IDENTIFIER).some(({ groups }) => groups?.phone);
+  // Digits inside a longer ID are not a phone number.
+  !value
+    .matchAll(IDENTIFIER)
+    .some(({ 0: found, groups }) => groups?.phone && found === value);
 
 /** One way of writing each identifier, so that it always gets one stand-in. */
 function normalize(type: string, found: string) {
@@ -147,12 +172,13 @@ const run = (separator: string) => {
   const more = `(?:${separator})+(?!${FIELD})${CHAR}+`;
   return `(?:${CHAR}+|${more})(?:${more})*`;
 };
-// ponytail: an unquoted secret ends at a space, and at a "," or "&" that is
-// followed by what looks like a field, so a password such as "a b" or "a,b=c" is
-// removed in part. Log it as JSON, or list the field that holds it under "mask".
+// ponytail: an unquoted secret ends at a space, at a "," or "&" that is followed
+// by what looks like a field, and where endOfLayout sees the end of a column. So
+// a password such as "a b", "a,b=c" or "a|b|c" is removed in part. Log it as
+// JSON, or list the field that holds it under "mask".
 const SECRET = run(SEPARATOR);
-// Names and addresses have spaces. ponytail: a value ends with its line.
-const MASKED = run(String.raw`[ \t]|${SEPARATOR}`);
+// Names and addresses have spaces. ponytail: a value ends with its line or a tab.
+const MASKED = run(` |${SEPARATOR}`);
 const sticky = (pattern: string) => new RegExp(pattern, "uy");
 const VALUES = {
   quoted: sticky(
@@ -169,7 +195,7 @@ const VALUES = {
   masked: sticky(MASKED),
   cookie: sticky(`${SECRET}(?:; *${SECRET})*`),
   authorization: sticky(
-    String.raw`(?:Digest|OAuth|[\w-]+-HMAC[\w-]*)\b[^\n]*|(?:(?:[A-Z][\w-]*|bearer|basic|token) +)?${SECRET}`,
+    String.raw`(?:Digest|OAuth|[\w-]+-HMAC[\w-]*)\b[^\n\t]*|(?:(?:[A-Z][\w-]*|bearer|basic|token) +)?${SECRET}`,
   ),
   traceId: sticky(
     String.raw`(\\*["']|)([\da-f-]{16,}|[\dA-F-]{16,})\1(?![\p{L}\p{N}_.@%+-])`,
@@ -200,10 +226,95 @@ function closing(text: string, start: number) {
   return text.length;
 }
 
-// Brackets and closing XML tags, which show what a field is in. Short strings are
-// matched too, so that a bracket inside one doesn't count.
+// ---- Where a column of the log's own layout ends, as in |token=x|POST| ----
+
+const DELIMITER = /[|;()[\]{}]|(?<= )-+ |(?<!\\)\\*["'](?=\s*[,;|]\s*\\*["'])/g;
+const CLOSES: Record<string, string> = { "(": ")", "[": "]", "{": "}" };
+// A single | without spaces could be part of a password.
+const PIPE_COLUMN = /(?<=[ \t]|\|[^\n|]*)\||\|(?=[ \t]|[^\n|]*\|)/y;
+const PIPE_WITH_SPACE = /(?<=[ \t])\||\|(?=[ \t])/y;
+const SEMICOLON_COLUMNS = /(?:;[^\s;]*){2};/y;
+// "; order failed" and " - ERROR", unlike the "; RT 01" or " - Jakarta" of an address.
+const MESSAGE =
+  /[;-]+ ?(?:(?:ERROR|WARN|INFO|DEBUG|FATAL)|(?!(?:no|rt|rw|blok|kav|kel|kec|kota|kab|desa|lantai|lt|dekat|depan|belakang|samping|gang|gg|jl|jalan|gedung|perum)\b)\p{Ll})/uy;
+
+/**
+ * The end of an unquoted value, when the log's layout ends it before `end`.
+ * `name` starts at `nameAt`, and `close` is the bracket that closes around it.
+ * ponytail: ", " never ends a value, and " - " or ";" before a capital letter
+ * doesn't end a masked one, because an address has those too. What follows is
+ * then removed with it.
+ */
+function endOfLayout(
+  text: string,
+  {
+    kind,
+    name,
+    nameAt,
+    close,
+    from,
+    end,
+  }: {
+    kind: "secret" | "masked";
+    name: string;
+    nameAt: number;
+    close: string | undefined;
+    from: number;
+    end: number;
+  },
+) {
+  const isCookie = kind === "secret" && /cookie/i.test(name);
+  const before = text.slice(Math.max(0, nameAt - 2), nameAt);
+  let depth = 0;
+  for (const { 0: found, index } of text.slice(from, end).matchAll(DELIMITER)) {
+    const at = from + index;
+    const is = (pattern: RegExp) => {
+      pattern.lastIndex = at;
+      return pattern.test(text);
+    };
+    let ends = false;
+    if (found === "|") {
+      ends =
+        kind === "masked" ||
+        // A cookie can hold several of them.
+        (isCookie
+          ? /\| ?$/.test(before) || is(PIPE_WITH_SPACE)
+          : is(PIPE_COLUMN));
+    } else if (found === ";") {
+      ends =
+        !isCookie &&
+        (before.endsWith(";") ||
+          (kind === "secret"
+            ? is(SEMICOLON_COLUMNS)
+            : !/\p{Ll}/u.test(text[from] ?? "") && is(MESSAGE)));
+    } else if (found.startsWith("-")) {
+      // All in lower case, "jl. mawar - jakarta" looks like a message.
+      ends =
+        kind === "masked" && !/\p{Ll}/u.test(text[from] ?? "") && is(MESSAGE);
+    } else if (/["']/.test(found)) {
+      ends = true;
+    } else if (close) {
+      if (found === close) ends = depth-- === 0;
+      else if (CLOSES[found] === close) depth++;
+    }
+    if (ends) return from + text.slice(from, at).trimEnd().length;
+  }
+  return end;
+}
+
+// Brackets and closing XML tags, which show what a field is in, and the word
+// before a bracket, as in Customer(name=x). Short strings are matched too, so
+// that a bracket inside one doesn't count.
 const NESTING =
-  /(?<=[[,:=]\s{0,9})(\\*)(["'])[^"'\\:=]*\1\2|<\/|([{[(])|[)\]}]/g;
+  /(?<=[[,:=]\s{0,9})(\\*)(["'])[^"'\\:=]*\1\2|<\/|([{[(])(?<=([\p{L}\p{N}_$.]{0,100}) ?[{[(])|[)\]}]/gu;
+/** What a field in text is inside of. */
+type Parent = {
+  path: string;
+  /** The same by type name: "Customer" inside buyer=Customer(...). */
+  types: string[];
+  /** The bracket that ends it. */
+  close?: string;
+};
 
 /** The end is enough to compare with, and keeps deeply nested data fast. */
 const joinPath = (path: string, name: string) =>
@@ -260,6 +371,10 @@ function isRenamed(sql: string, name: string) {
 // substr(msisdn, 7), returns it in pieces that no pattern finds. The guard
 // prevents mistakes, not a hostile agent (ADR 0001). Listing the field under
 // "mask" in the service map refuses such SQL.
+//
+// The same goes for SQL that returns a whole object under another name: after
+// "select api as x", the secret api.key is just x.key. Refusing every name that
+// could hold a secret would refuse ordinary SQL.
 function refuseSql({ sql, masked }: Rules) {
   // "api"."key" and ["api"]["key"] name the same field as api.key.
   const plain = sql
@@ -357,9 +472,16 @@ function maskWith(secret: string, rules: Rules, seen: Seen) {
     return !known;
   };
 
-  function classify(name: string, path: string, value: () => string): Kind {
+  function classify(
+    name: string,
+    path: string,
+    value: () => string,
+    types: string[] = [],
+  ): Kind {
     if (isSecretPath(name, path)) return "secret";
-    if (rules.masked.some((field) => isField(path, field))) return "masked";
+    const paths = [path, ...types];
+    if (rules.masked.some((field) => paths.some((at) => isField(at, field))))
+      return "masked";
     if (!TRACE_NAME.test(name)) return;
     const id = value();
     if (TRACE_VALUE.test(id) && looksLikeId(id) && isOriginal(name))
@@ -394,27 +516,40 @@ function maskWith(secret: string, rules: Rules, seen: Seen) {
     const endOfValue = (
       kind: "secret" | "masked",
       name: string,
+      nameAt: number,
       from: number,
     ) => {
+      // In user[password]=x, the bracket is closed before the value.
+      const inside = whole.slice(nameAt, from).includes("]");
+      const close = inside ? undefined : parents.at(-1)?.close;
+      const unquoted = (pattern: RegExp, start: number) =>
+        endOfLayout(whole, {
+          kind,
+          name,
+          nameAt,
+          close,
+          from: start,
+          end: endOf(pattern, start),
+        });
       let end = endOf(VALUES.quoted, from);
       if (end === from) {
-        const inside = endOf(VALUES.opening, from);
-        if (inside > from) end = closing(whole, inside);
+        const opened = endOf(VALUES.opening, from);
+        if (opened > from) end = closing(whole, opened);
         // An address can go on after a bracket.
-        if (kind === "masked" && inside > from + 1)
-          return endOf(VALUES.masked, end);
+        if (kind === "masked" && opened > from + 1)
+          return unquoted(VALUES.masked, end);
       }
       if (end > from) {
         // Text stuck to the closing quote or bracket belongs to the value.
         return /[\p{L}\p{N}]/u.test(whole[end] ?? "")
-          ? endOf(VALUES[kind], end)
+          ? unquoted(VALUES[kind], end)
           : end;
       }
       if (kind === "secret" && /cookie/i.test(name))
-        return endOf(VALUES.cookie, from);
+        return unquoted(VALUES.cookie, from);
       if (kind === "secret" && /authorization/i.test(name))
-        return endOf(VALUES.authorization, from);
-      return endOf(VALUES[kind], from);
+        return unquoted(VALUES.authorization, from);
+      return unquoted(VALUES[kind], from);
     };
     const endOfElement = (name: string, from: number) => {
       const end = new RegExp(
@@ -425,8 +560,11 @@ function maskWith(secret: string, rules: Rules, seen: Seen) {
     };
 
     // The fields that the text is inside of at this point.
-    const parents: string[] = [];
-    let parent = path;
+    // ponytail: the last field name before a bracket counts as its parent, so
+    // "calling api: timeout {"key":"order-1"}" loses order-1 as if it were api.key.
+    const parents: Parent[] = [];
+    const root: Parent = { path, types: [] };
+    let parent = root;
     // Kept until it is passed, so that the text is searched only once.
     let bracket = match(NESTING, 0);
     const skipTo = (to: number) => {
@@ -434,10 +572,15 @@ function maskWith(secret: string, rules: Rules, seen: Seen) {
     };
     const nest = (to: number) => {
       for (; bracket && bracket.index < to; bracket = NESTING.exec(whole)) {
-        if (bracket[3]) parents.push(parent);
-        else if (bracket[2] === undefined) {
+        const [, , , open, type] = bracket;
+        if (open) {
+          const types = type
+            ? [...parent.types, type.replaceAll("$", ".")].slice(-4)
+            : parent.types;
+          parents.push({ path: parent.path, types, close: CLOSES[open] });
+        } else if (bracket[2] === undefined) {
           parents.pop();
-          parent = parents.at(-1) ?? path;
+          parent = parents.at(-1) ?? root;
         }
       }
     };
@@ -448,13 +591,22 @@ function maskWith(secret: string, rules: Rules, seen: Seen) {
       const name = (tag ?? at[2]) as string;
       const start = NAME.lastIndex;
       nest(at.index);
-      const field = joinPath(parents.at(-1) ?? path, name);
+      const inside = parents.at(-1) ?? root;
+      const field = {
+        path: joinPath(inside.path, name),
+        types: inside.types.map((type) => joinPath(type, name)),
+      };
       const id = () => (tag ? null : match(VALUES.traceId, start));
       // The value is only read when the name asks for it, to stay fast.
-      const kind = classify(name, field, () => id()?.[2] ?? "");
+      const kind = classify(
+        name,
+        field.path,
+        () => id()?.[2] ?? "",
+        field.types,
+      );
       let end = start;
       if (kind === "intact") end += id()?.[0].length ?? 0;
-      else if (kind && !tag) end = endOfValue(kind, name, start);
+      else if (kind && !tag) end = endOfValue(kind, name, at.index, start);
       else if (kind && !at[0].endsWith("/>")) end = endOfElement(name, start);
 
       const found = whole.slice(start, end);

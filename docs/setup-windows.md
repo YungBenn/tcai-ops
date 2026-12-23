@@ -157,10 +157,16 @@ Note what each step did, including exact error messages.
 Masking works by patterns and field names, so some values can still show. For the ones marked *, listing the field that holds the value under `"mask"` in the service map covers it.
 
 - A password or token written in free text, with no field name and no recognisable shape, is not removed.*
-- An unquoted secret in text is removed up to the next space, or up to a comma or `&` followed by what looks like another field. The rest of a password such as `a b` or `a,b=c` stays.*
-- A masked value in text, such as an address, ends at the end of its line.
+- An unquoted secret in text is removed up to the next space, or up to a comma or `&` followed by what looks like another field. It also ends where the log's own layout ends it: at a tab, at the closing bracket around the field, and at `|` or `;` when the line uses them for columns. The rest of a password such as `a b`, `a,b=c` or `a|b|c` stays.*
+- When the layout isn't clear, more is removed than the value. `token=abc,POST,500` loses `POST,500`, because the comma could be part of the secret. So does a single `|` or `;` without spaces.
+- A masked value in text, such as a name or address, ends at the end of its line, at a tab or `|`, at the closing bracket around the field, or before the next field. It also ends at `-` or `;` before a log level or a word in lower case. Before a capital letter it goes on, because addresses are written as `Jl. Mawar 5 - Jakarta`, so in `customerName=Budi - Order failed` the message goes too.
+- A dotted field under `"mask"`, such as `customer.name`, is also found in `Customer(name=...)`, but not in `CustomerDto(name=...)`. List `CustomerDto.name` as well.
 - Phone numbers with separators other than spaces, dashes, dots and brackets are not masked. Neither are `81.234.567.890` and `62.812.345.678`, which could be an IP address or an amount. With `0` or `+62` in front they are masked.*
+- Some phone numbers look like log columns and are not masked: with spaces and no `0` or `+62` in front, those with unusual groups (`81234567 890`, `6221 1234 5678`) or right after a number from 100 to 599, such as an HTTP status. Neither are landlines starting with `62` that end in `000`, landlines of 9 digits, and numbers after a date that could be the time (`20261223 081234 567890`).*
+- Some ordinary numbers are masked, because they could be a phone number or NIK: those of 9 to 12 digits starting with `8`, of 10 to 12 digits starting with `02` to `09`, and amounts such as `62475350125`. So are columns such as `8123 456 120` or four numbers of four digits, and 16-digit timestamps. In the service's own trace ID field, only a value that is a phone number as a whole is masked.
 - SQL can return an identifier in pieces, such as `substr(msisdn,1,6), substr(msisdn,7)`, which no pattern finds. This stays allowed, because the guard prevents mistakes, not a hostile agent.* SQL that names a field under `"mask"` is refused.
+- SQL that returns a whole object under another name can show a secret inside it: after `select api as x`, the secret `api.key` is only `x.key`.* With `api.key` under `"mask"`, SQL that names `api` is refused.
+- In text, the last field name before a bracket counts as the one it belongs to. `calling api: timeout {"key":"order-1"}` loses `order-1`, as if it were `api.key`.
 - A script stuck inside one built-in call on a huge sparse array can't be stopped at 60 seconds. Restart Claude Code.
 - Stand-ins from an earlier Claude Code session are refused. Rerun the query that showed them.
 

@@ -6,7 +6,10 @@ import { readServices, serviceMapPath } from "./services.ts";
 export const PAGE = 1000; // CLS returns at most this many raw rows per call.
 export const MAX_ROWS = 10_000; // And this many per query.
 const SQL_ROWS = 100; // What SQL without a LIMIT returns at most.
-const TRACE_ID_BATCH = 100; // Keeps a query well under CLS's 12 KB.
+const TRACE_ID_BATCH = 100; // Trace IDs per query, if they fit in QUERY_BYTES.
+// CLS refuses a query over 12 KB. Real values count, not the stand-ins for them:
+// a phone number is sent in each way of writing it.
+const QUERY_BYTES = 12_000;
 const UNITS = { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 };
 
 const Time = z.string().transform((text, context) => {
@@ -112,6 +115,8 @@ export async function queryCls(
   input: unknown,
   { folder }: Options,
   tencent: (call: unknown) => Promise<unknown>,
+  /** The query with real values in place of stand-ins. */
+  asSent: (query: string) => string,
   warn: (warning: string) => void,
 ) {
   const call = check(Query, input, "Invalid cls call");
@@ -152,15 +157,25 @@ export async function queryCls(
       );
       return [];
     }
-    queries = [];
-    for (let i = 0; i < ids.length; i += TRACE_ID_BATCH) {
-      const anyId = ids
-        .slice(i, i + TRACE_ID_BATCH)
-        .map((id) => `${fields.traceId}:"${id}"`)
-        .join(" OR ");
-      const all = query.trim() === "" || query.trim() === "*";
-      queries.push(all ? anyId : `(${query}) AND (${anyId})`);
+    const all = query.trim() === "" || query.trim() === "*";
+    const combine = (anyId: string) =>
+      all ? anyId : `(${query}) AND (${anyId})`;
+    const size = (text: string) => Buffer.byteLength(asSent(text));
+    const batches: string[][] = [];
+    let bytes = 0;
+    for (const id of ids) {
+      const term = `${fields.traceId}:"${id}"`;
+      const more = size(term) + " OR ".length;
+      const batch = batches.at(-1);
+      if (batch && batch.length < TRACE_ID_BATCH && bytes + more <= QUERY_BYTES)
+        batch.push(term);
+      else {
+        batches.push([term]);
+        bytes = size(combine(""));
+      }
+      bytes += more;
     }
+    queries = batches.map((batch) => combine(batch.join(" OR ")));
   }
 
   const labels = { account, service: name };

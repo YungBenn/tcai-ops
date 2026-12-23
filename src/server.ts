@@ -14,7 +14,7 @@ import {
 import { loadMasker } from "./mask.ts";
 import { deleteOldRecords } from "./records.ts";
 import { MEMORY_LIMIT_MB, runScript, TIME_LIMIT_SECONDS } from "./sandbox.ts";
-import type { Seen } from "./stand-ins.ts";
+import { putBack, type Seen } from "./stand-ins.ts";
 
 const DESCRIPTION = `Run a JavaScript script that reads from Tencent Cloud, and get back only what it returns.
 
@@ -110,6 +110,9 @@ export async function serve(options: Options) {
           return instead;
         }
       };
+      const asSent = (QueryString: string) =>
+        (putBack({ QueryString }, seen).params as { QueryString: string })
+          .QueryString;
       const functions = {
         // A search made directly has to be as honest as one made by cls.
         tencent: async (call: unknown) => {
@@ -128,7 +131,7 @@ export async function serve(options: Options) {
           return response;
         },
         cls: (call: unknown) =>
-          orElse([], queryCls(call, options, tencent, warn)),
+          orElse([], queryCls(call, options, tencent, asSent, warn)),
       };
       try {
         const { text, isError } = await runScript(
