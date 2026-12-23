@@ -6,12 +6,12 @@
 
 - 06: Replace customer identifiers and remove secrets
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Spec:** `../spec.md`
 
-- [ ] Each record holds time, account, action, masked parameters, request ID, status and duration
-- [ ] Failed calls are recorded too
-- [ ] Records never contain returned data, keys, or real customer identifiers, including when the query used one
-- [ ] Records older than 30 days are deleted automatically
-- [ ] Records are stored in the private folder, outside the repo
+- [x] Each record holds time, account, action, masked parameters, request ID, status and duration
+- [x] Failed calls are recorded too
+- [x] Records never contain returned data, keys, or real customer identifiers, including when the query used one
+- [x] Records older than 30 days are deleted automatically
+- [x] Records are stored in the private folder, outside the repo
