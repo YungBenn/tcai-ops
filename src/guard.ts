@@ -40,7 +40,11 @@ const Keys = z.partialRecord(z.enum(ACCOUNTS), Key);
 export type Key = z.infer<typeof Key>;
 export type Keys = z.infer<typeof Keys>;
 
-function check<T>(schema: z.ZodType<T>, value: unknown, what: string): T {
+export function check<T>(
+  schema: z.ZodType<T>,
+  value: unknown,
+  what: string,
+): T {
   const result = schema.safeParse(value);
   if (result.success) return result.data;
   throw new Error(`${what}: ${z.prettifyError(result.error)}`);
