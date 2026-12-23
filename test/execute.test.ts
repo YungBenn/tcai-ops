@@ -152,18 +152,6 @@ test.each(["", `account: "ess",`, `account: "constructor",`])(
   },
 );
 
-test("a Tencent error reaches the script with its code", async () => {
-  answerWith(() => ({
-    Error: { Code: "FailedOperation.X", Message: "topic is gone" },
-    RequestId: "r1",
-  }));
-  const { text, isError } = await execute(
-    `return tencent({ action: "cls.SearchLog", account: "dt", params: ${SEARCH} })`,
-  );
-  expect(isError).toBe(true);
-  expect(text).toContain("FailedOperation.X: topic is gone");
-});
-
 test("a broken key file is reported without showing its content", async () => {
   await Bun.write(join(folder, "keys.json"), `{ "dt": dt-secret }`);
   const { text, isError } = await execute(

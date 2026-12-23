@@ -28,7 +28,7 @@ function limitedMemory() {
 
 export async function runScript(
   script: string,
-  tencent: (call: unknown) => Promise<unknown>,
+  functions: Record<string, (call: unknown) => Promise<unknown>>,
   timeLimitMs = 60_000,
 ): Promise<{ text: string; isError: boolean }> {
   // Each script gets its own WebAssembly instance, which is garbage collected
@@ -60,30 +60,32 @@ export async function runScript(
   };
 
   const parse = vm.unwrapResult(vm.evalCode("JSON.parse"));
-  const hostFunction = vm.newFunction("tencent", (callHandle) => {
-    const answer = vm.newPromise();
-    const settle = (use: () => void) => {
-      if (finished) return;
-      use();
-      runJobs();
-    };
-    tencent(callHandle && vm.dump(callHandle))
-      .then(
-        (value) =>
-          settle(() => {
-            const json = vm.newString(JSON.stringify(value));
-            if (isFull()) return;
-            const parsed = vm.callFunction(parse, vm.undefined, json);
-            if (parsed.error) answer.reject(parsed.error);
-            else answer.resolve(parsed.value);
-          }),
-        (error: Error) =>
-          settle(() => answer.reject(vm.newError(error.message))),
-      )
-      .catch(stopped.reject);
-    return answer.handle;
-  });
-  vm.setProp(vm.global, "tencent", hostFunction);
+  for (const [name, call] of Object.entries(functions)) {
+    const hostFunction = vm.newFunction(name, (callHandle) => {
+      const answer = vm.newPromise();
+      const settle = (use: () => void) => {
+        if (finished) return;
+        use();
+        runJobs();
+      };
+      call(callHandle && vm.dump(callHandle))
+        .then(
+          (value) =>
+            settle(() => {
+              const json = vm.newString(JSON.stringify(value));
+              if (isFull()) return;
+              const parsed = vm.callFunction(parse, vm.undefined, json);
+              if (parsed.error) answer.reject(parsed.error);
+              else answer.resolve(parsed.value);
+            }),
+          (error: Error) =>
+            settle(() => answer.reject(vm.newError(error.message))),
+        )
+        .catch(stopped.reject);
+      return answer.handle;
+    });
+    vm.setProp(vm.global, name, hostFunction);
+  }
 
   const outOfMemory = {
     text: `The script was stopped: it needed more than ${MEMORY_LIMIT_MB} MB of memory. Read or keep less data at once.`,

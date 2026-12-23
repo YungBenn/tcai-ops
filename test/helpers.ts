@@ -11,6 +11,7 @@ export const KEYS = {
   dt: { secretId: "dt-id", secretKey: "dt-secret", token: "dt-token" },
   api: { secretId: "api-id", secretKey: "api-secret", token: "api-token" },
 };
+
 export type Received = { url: string; headers: Headers; body: string };
 
 export let folder: string;
@@ -74,7 +75,10 @@ export function useServer(...serverArgs: string[]) {
           body: await request.text(),
         };
         received.push(call);
-        return Response.json({ Response: await answer(call) });
+        const answered = await answer(call);
+        return answered instanceof Response
+          ? answered
+          : Response.json({ Response: answered });
       },
     });
     client = await connect("test/server.ts", [

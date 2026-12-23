@@ -1,31 +1,52 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { z } from "zod";
-import { ACCOUNTS, ACTIONS, callTencent, type Options } from "./guard.ts";
+import { formatAnswer } from "./answer.ts";
+import { checkSampling, moreMatch, queryCls } from "./cls.ts";
+import {
+  ACCOUNTS,
+  ACTIONS,
+  CallFailed,
+  callTencent,
+  type Options,
+} from "./guard.ts";
 import { runScript } from "./sandbox.ts";
 
 const DESCRIPTION = `Run a JavaScript script that reads from Tencent Cloud, and get back only what it returns.
 
 The script is the body of an async function: use await, and return the answer as a JSON value. Filter and match inside the script so that the answer stays small.
 
+A returned list of objects comes back as a table: column names on the first line, values separated by |, nested objects as columns such as error.message. Other values come back as JSON. An answer is cut at about 6,000 tokens, and a warning on top says what is missing.
+
 Available to the script:
+  await cls({ service, query, since, from, to, limit, traceIds })
+    Searches the logs of one of our services and resolves to rows, newest first: { account, service, time, traceId, level, message, context }. Times are WIB.
+    service: a name from the service map. An unknown name is refused with the list of known ones.
+    query: a CQL query, such as level:ERROR. Leave it out for every log. With SQL (query | select ...) the grouped rows are returned instead; SQL has its own LIMIT.
+    since: a period up to now, such as "30m", "2h" or "7d". Or give from and/or to, such as "2026-12-23 14:00", read as WIB unless it names a time zone. Default: the last 30 minutes.
+    limit: most rows to return, default 1000, at most 10000.
+    traceIds: return only logs with one of these trace IDs (nulls are ignored). To match errors, get the gateway rows first, then search the service with their trace IDs.
+    To read the lines around a row: tencent({ action: "cls.DescribeLogContext", account: row.account, params: row.context })
   await tencent({ action, params, account })
-    Calls one read-only Tencent API action and resolves to its response. Throws if the call is refused or fails.
+    Calls one read-only Tencent API action and resolves to its response. Throws if the call is refused.
     action: ${ACTIONS.join(", ")}
     params: the parameters of that action, as in Tencent's API documentation
     account: ${ACCOUNTS.join(" or ")} (required)
-Use Promise.all to run several calls in parallel.
+If an account can't be read, cls resolves to [] and tencent resolves to null, and a warning on top of the answer says why. The script goes on, so the other account's rows still come back.
+Use Promise.all to run several calls in parallel. At most 10 run at once.
 Nothing else is available: no files, network, environment variables, imports or timers.
 A script is stopped after 60 seconds, including waiting, or at 256 MB of memory.
 
 Example:
-  const to = Date.now();
-  const found = await tencent({
-    action: "cls.SearchLog",
-    account: "dt",
-    params: { TopicId: "...", From: to - 30 * 60 * 1000, To: to, QueryString: "level:ERROR", QuerySyntax: 1 },
-  });
-  return found.Results.map((row) => row.LogJson);`;
+  const gateway = await cls({ service: "gateway", query: "status:>=500" });
+  const errors = await cls({ service: "order-service", query: "level:ERROR", traceIds: gateway.map((row) => row.traceId) });
+  return errors.map((error) => ({ error, gateway: gateway.find((row) => row.traceId === error.traceId) }));`;
+
+type SearchCall = {
+  action: string;
+  account: string;
+  params?: { TopicId?: string };
+};
 
 export async function serve(options: Options) {
   const server = new McpServer({ name: "tcai-ops", version: "0.1.0" });
@@ -38,12 +59,55 @@ export async function serve(options: Options) {
       }),
     },
     async ({ script }) => {
-      const { text, isError } = await runScript(
-        script,
-        (call) => callTencent(call, options),
-        options.timeLimitMs,
-      );
-      return { content: [{ type: "text", text }], isError };
+      // Collected outside the sandbox, so a script can't hide them.
+      const warnings = new Set<string>();
+      const warn = (warning: string) => warnings.add(`Warning: ${warning}`);
+      const ended = new AbortController();
+      const tencent = (call: unknown) =>
+        callTencent(call, options, ended.signal);
+      const orElse = async <T>(instead: T, call: Promise<T>) => {
+        try {
+          return await call;
+        } catch (error) {
+          if (!(error instanceof CallFailed)) throw error;
+          warn(`The result is incomplete. ${error.message}`);
+          return instead;
+        }
+      };
+      const functions = {
+        // A search made directly has to be as honest as one made by cls.
+        tencent: async (call: unknown) => {
+          const response = await orElse(null, tencent(call));
+          if (response === null) return null;
+          const { action, account, params } = call as SearchCall;
+          if (action === "cls.SearchLog") {
+            const topic = params?.TopicId;
+            const what = topic ? `topic ${topic} on ${account}` : account;
+            checkSampling(response, what, warn);
+            const found = response as { ListOver?: boolean; Results?: [] };
+            if (found.ListOver === false) {
+              warn(moreMatch(`logs of ${what}`, found.Results?.length ?? 0));
+            }
+          }
+          return response;
+        },
+        cls: (call: unknown) =>
+          orElse([], queryCls(call, options, tencent, warn)),
+      };
+      try {
+        const { text, isError } = await runScript(
+          script,
+          functions,
+          options.timeLimitMs,
+        );
+        const body = formatAnswer(text, warn);
+        const answer = [...warnings, body].join("\n");
+        return { content: [{ type: "text", text: answer }], isError };
+      } finally {
+        // Calls the script left behind would hold up the next script. Ended
+        // only now, so that they add no warnings to this answer.
+        ended.abort();
+      }
     },
   );
   await server.connect(new StdioServerTransport());

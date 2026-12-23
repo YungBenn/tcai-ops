@@ -6,13 +6,13 @@
 
 - 01: Run one allowlisted call through `execute`
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Spec:** `../spec.md`
 
-- [ ] Regenerating with no additions reproduces the committed allowlist, apart from real spec changes
-- [ ] New actions are added only when named explicitly, with a chosen API version
-- [ ] Actions whose response contains secret-looking fields at any depth are flagged. `ssl.DescribeCertificateDetail` is a good check
-- [ ] Actions whose name or description suggests a write are flagged
-- [ ] An action or version missing from the spec gives an error and leaves the allowlist unchanged
-- [ ] Short instructions explain how to get the spec and what to review
+- [x] Regenerating with no additions reproduces the committed allowlist, apart from real spec changes
+- [x] New actions are added only when named explicitly, with a chosen API version
+- [x] Actions whose response contains secret-looking fields at any depth are flagged. `ssl.DescribeCertificateDetail` is a good check
+- [x] Actions whose name or description suggests a write are flagged
+- [x] An action or version missing from the spec gives an error and leaves the allowlist unchanged
+- [x] Short instructions explain how to get the spec and what to review

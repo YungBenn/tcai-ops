@@ -3,7 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "tsc && biome check --error-on-warnings . && bun test"
+    "check": "tsc && biome check --error-on-warnings . && bun test",
+    "save-key": "bun --no-env-file --config=empty.toml src/save-key.ts",
+    "allowlist": "bun src/generate.ts"
   },
   "overrides": {
     "uuid": "^11.1.1"
