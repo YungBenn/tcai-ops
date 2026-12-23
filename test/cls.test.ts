@@ -63,10 +63,14 @@ const found = (results: unknown[], more: object = {}) => ({
   ...more,
 });
 const sent = () => received.map((request) => JSON.parse(request.body));
+// Returned as a string, the rows stay JSON instead of becoming a table.
 const rows = async (script: string) => {
-  const { text, isError } = await execute(script);
+  const { text, isError } = await execute(
+    `return JSON.stringify(await (async () => {${script}})())`,
+  );
   expect(isError).toBe(false);
-  return JSON.parse(text);
+  // Any warnings are on the lines above.
+  return JSON.parse(JSON.parse(text.split("\n").at(-1) ?? ""));
 };
 const cls = (options: string) => `return cls(${options})`;
 const ORDER = `service: "order-service", query: "level:ERROR"`;

@@ -91,7 +91,23 @@ type Found = {
   AnalysisRecords?: string[];
   ListOver?: boolean;
   Context?: string;
+  SamplingRate?: number;
 };
+
+/** Warns when the numbers in a cls.SearchLog response come from a sample. */
+export function checkSampling(
+  response: unknown,
+  what: string,
+  warn: (warning: string) => void,
+) {
+  const { SamplingRate: rate } = response as Found;
+  if (rate && rate < 1) {
+    warn(`Tencent sampled the logs of ${what}, so the count is approximate.`);
+  }
+}
+
+export const moreMatch = (what: string, rows: number) =>
+  `More ${what} match than the ${rows} rows read. Narrow the period or the query, or raise limit.`;
 
 export async function queryCls(
   input: unknown,
@@ -160,6 +176,7 @@ export async function queryCls(
   };
 
   const rows: ReturnType<typeof toRow>[] = [];
+  let unread = false;
   for (const QueryString of queries) {
     const params = {
       TopicId: topicId,
@@ -178,9 +195,12 @@ export async function queryCls(
         account,
         params: Context ? { ...params, Context } : params,
       })) as Found;
+      checkSampling(found, name, warn);
       // Grouped rows from SQL come all at once.
       if (found.Analysis) {
-        return (found.AnalysisRecords ?? [])
+        const records = found.AnalysisRecords ?? [];
+        if (records.length > limit) warn(moreMatch(`${name} groups`, limit));
+        return records
           .slice(0, limit)
           .map((record) =>
             Object.assign({ ...labels }, JSON.parse(record), labels),
@@ -190,9 +210,15 @@ export async function queryCls(
       rows.push(...results.map(toRow));
       read += results.length;
       Context = found.ListOver ? undefined : found.Context;
+      if (found.ListOver === false && (!Context || read >= limit)) {
+        unread = true;
+      }
     } while (Context && read < limit);
   }
   // Each batch is newest first, so they have to be merged.
   if (queries.length > 1) rows.sort((a, b) => b.time.localeCompare(a.time));
+  if (unread || rows.length > limit) {
+    warn(moreMatch(`${name} logs`, Math.min(rows.length, limit)));
+  }
   return rows.slice(0, limit);
 }

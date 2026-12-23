@@ -1,13 +1,16 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { z } from "zod";
-import { queryCls } from "./cls.ts";
+import { formatAnswer } from "./answer.ts";
+import { checkSampling, moreMatch, queryCls } from "./cls.ts";
 import { ACCOUNTS, ACTIONS, callTencent, type Options } from "./guard.ts";
 import { runScript } from "./sandbox.ts";
 
 const DESCRIPTION = `Run a JavaScript script that reads from Tencent Cloud, and get back only what it returns.
 
 The script is the body of an async function: use await, and return the answer as a JSON value. Filter and match inside the script so that the answer stays small.
+
+A returned list of objects comes back as a table: column names on the first line, values separated by |, nested objects as columns such as error.message. Other values come back as JSON. An answer is cut at about 6,000 tokens, and a warning on top says what is missing.
 
 Available to the script:
   await cls({ service, query, since, from, to, limit, traceIds })
@@ -31,6 +34,12 @@ Example:
   const errors = await cls({ service: "order-service", query: "level:ERROR", traceIds: gateway.map((row) => row.traceId) });
   return errors.map((error) => ({ error, gateway: gateway.find((row) => row.traceId === error.traceId) }));`;
 
+type SearchCall = {
+  action: string;
+  account: string;
+  params?: { TopicId?: string };
+};
+
 export async function serve(options: Options) {
   const server = new McpServer({ name: "tcai-ops", version: "0.1.0" });
   server.registerTool(
@@ -44,15 +53,28 @@ export async function serve(options: Options) {
     async ({ script }) => {
       // Collected outside the sandbox, so a script can't hide them.
       const warnings = new Set<string>();
+      const warn = (warning: string) => warnings.add(`Warning: ${warning}`);
       const tencent = (call: unknown) => callTencent(call, options);
       const { text, isError } = await runScript(script, {
-        tencent,
-        cls: (call) =>
-          queryCls(call, options, tencent, (warning) =>
-            warnings.add(`Warning: ${warning}`),
-          ),
+        // A search made directly has to be as honest as one made by cls.
+        tencent: async (call) => {
+          const response = await tencent(call);
+          const { action, account, params } = call as SearchCall;
+          if (action === "cls.SearchLog") {
+            const topic = params?.TopicId;
+            const what = topic ? `topic ${topic} on ${account}` : account;
+            checkSampling(response, what, warn);
+            const found = response as { ListOver?: boolean; Results?: [] };
+            if (found.ListOver === false) {
+              warn(moreMatch(`logs of ${what}`, found.Results?.length ?? 0));
+            }
+          }
+          return response;
+        },
+        cls: (call) => queryCls(call, options, tencent, warn),
       });
-      const answer = [...warnings, text].join("\n");
+      const body = formatAnswer(text, warn);
+      const answer = [...warnings, body].join("\n");
       return { content: [{ type: "text", text: answer }], isError };
     },
   );
