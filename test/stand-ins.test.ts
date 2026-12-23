@@ -119,6 +119,19 @@ test("a dashed number seen in a log is searched as written too", async () => {
   expect(received).toHaveLength(1);
 });
 
+test("a landline stand-in is searched with every prefix", async () => {
+  const phone = await standInFor({ msg: "021-12345678" });
+  await cls(`msisdn:${phone}`);
+  for (const form of [
+    "02112345678",
+    "622112345678",
+    "+622112345678",
+    "021-12345678",
+  ]) {
+    expect(sentQuery()).toContain(`"${form}"`);
+  }
+});
+
 test("a stand-in works in tencent parameters", async () => {
   const phone = await standInFor({ msg: "081234567890" });
   answerWith(() => ({}));

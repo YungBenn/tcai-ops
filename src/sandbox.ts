@@ -5,7 +5,8 @@ import {
   type QuickJSHandle,
 } from "quickjs-emscripten-core";
 
-const MEMORY_LIMIT_MB = 256;
+export const MEMORY_LIMIT_MB = 256;
+export const TIME_LIMIT_SECONDS = 60;
 
 // QuickJS's own memory limit misses most of the memory that small objects use,
 // so the limit is on the WebAssembly memory itself.
@@ -29,7 +30,7 @@ function limitedMemory() {
 export async function runScript(
   script: string,
   functions: Record<string, (call: unknown) => Promise<unknown>>,
-  timeLimitMs = 60_000,
+  timeLimitMs = TIME_LIMIT_SECONDS * 1000,
 ): Promise<{ text: string; isError: boolean }> {
   // Each script gets its own WebAssembly instance, which is garbage collected
   // as a whole. So handles need no disposing, and a call that is answered after

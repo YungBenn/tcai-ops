@@ -1,37 +1,39 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { z } from "zod";
-import { formatAnswer } from "./answer.ts";
-import { checkSampling, moreMatch, queryCls } from "./cls.ts";
+import { formatAnswer, MAX_TOKENS } from "./answer.ts";
+import { checkSql, MAX_ROWS, moreMatch, PAGE, queryCls } from "./cls.ts";
 import {
   ACCOUNTS,
   ACTIONS,
   CallFailed,
   callTencent,
+  MAX_RUNNING,
   type Options,
 } from "./guard.ts";
 import { loadMasker } from "./mask.ts";
 import { deleteOldRecords } from "./records.ts";
-import { runScript } from "./sandbox.ts";
+import { MEMORY_LIMIT_MB, runScript, TIME_LIMIT_SECONDS } from "./sandbox.ts";
 import type { Seen } from "./stand-ins.ts";
 
 const DESCRIPTION = `Run a JavaScript script that reads from Tencent Cloud, and get back only what it returns.
 
 The script is the body of an async function: use await, and return the answer as a JSON value. Filter and match inside the script so that the answer stays small.
 
-A returned list of objects comes back as a table: column names on the first line, values separated by |, nested objects as columns such as error.message. Other values come back as JSON. An answer is cut at about 6,000 tokens, and a warning on top says what is missing.
+A returned list of objects comes back as a table: column names on the first line, values separated by |, nested objects as columns such as error.message. Other values come back as JSON. An answer is cut at about ${MAX_TOKENS.toLocaleString("en")} tokens, and a warning on top says what is missing.
 
 Available to the script:
   await cls({ service, query, since, from, to, limit, traceIds })
     Searches the logs of one of our services and resolves to rows, newest first: { account, service, time, traceId, level, message, context }. Times are WIB.
     service: a name from the service map. An unknown name is refused with the list of known ones.
-    query: a CQL query, such as level:ERROR. Leave it out for every log. With SQL (query | select ...) the grouped rows are returned instead; SQL has its own LIMIT.
+    query: a CQL query, such as level:ERROR. Leave it out for every log. With SQL (query | select ...) the grouped rows are returned instead, each with account and service. If SQL returns a column with one of those names, that column keeps it, and the label becomes searched_account or searched_service. Give SQL its own LIMIT: without one, Tencent returns at most 100 rows.
     since: a period up to now, such as "30m", "2h" or "7d". Or give from and/or to, such as "2026-12-23 14:00", read as WIB unless it names a time zone. Default: the last 30 minutes.
-    limit: most rows to return, default 1000, at most 10000.
+    limit: most rows to return, default ${PAGE}, at most ${MAX_ROWS}.
     traceIds: return only logs with one of these trace IDs (nulls are ignored). To match errors, get the gateway rows first, then search the service with their trace IDs.
     To read the lines around a row: tencent({ action: "cls.DescribeLogContext", account: row.account, params: row.context })
   await tencent({ action, params, account })
     Calls one read-only Tencent API action and resolves to its response. Throws if the call is refused.
+    It is Tencent's own response, masked: rows have no account or service labels, and times are as Tencent writes them, not in WIB. Prefer cls for logs.
     action: ${ACTIONS.join(", ")}
     params: the parameters of that action, as in Tencent's API documentation
     account: ${ACCOUNTS.join(" or ")} (required)
@@ -39,9 +41,9 @@ If an account can't be read, cls resolves to [] and tencent resolves to null, an
 Customer data is masked before the script sees it. A customer identifier becomes a stand-in such as phone_..., nik_..., imsi_..., iccid_..., email_... or masked_..., and the same identifier has the same stand-in in every account, so match on stand-ins. Passwords, tokens and keys become [removed]. Any 15 or 16 digit number is masked, so an order ID may show as imsi_... or nik_....
 To follow a customer, use the stand-in in a query as if it were the real value: msisdn:phone_... or "phone_..." in the search part, where every way of writing a phone number is tried. In SQL, put it in single quotes after =, !=, IN ( or LIKE '%...%'; for a number field, use cast(field as varchar) = 'phone_...'. A stand-in from an earlier session is refused: rerun the query that showed it.
 SQL that names a masked or secret field is refused, even inside quotes. Use that word in the search part, before the first |.
-Use Promise.all to run several calls in parallel. At most 10 run at once.
+Use Promise.all to run several calls in parallel. At most ${MAX_RUNNING} run at once.
 Nothing else is available: no files, network, environment variables, imports or timers.
-A script is stopped after 60 seconds, including waiting, or at 256 MB of memory.
+A script is stopped after ${TIME_LIMIT_SECONDS} seconds, including waiting, or at ${MEMORY_LIMIT_MB} MB of memory.
 
 Example:
   const gateway = await cls({ service: "gateway", query: "status:>=500" });
@@ -51,7 +53,7 @@ Example:
 type SearchCall = {
   action: string;
   account: string;
-  params?: { TopicId?: string };
+  params?: { TopicId?: string; QueryString?: string };
 };
 
 export async function serve(options: Options) {
@@ -117,7 +119,7 @@ export async function serve(options: Options) {
           if (action === "cls.SearchLog") {
             const topic = params?.TopicId;
             const what = topic ? `topic ${topic} on ${account}` : account;
-            checkSampling(response, what, warn);
+            checkSql(response, params?.QueryString, what, warn);
             const found = response as { ListOver?: boolean; Results?: [] };
             if (found.ListOver === false) {
               warn(moreMatch(`logs of ${what}`, found.Results?.length ?? 0));

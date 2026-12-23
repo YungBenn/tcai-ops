@@ -1,7 +1,8 @@
 // Turns what a script returned into the text Claude reads.
 
-// ponytail: about 6,000 tokens at 4 characters each. Count real tokens if answers run larger.
-const MAX_CHARS = 24_000;
+// ponytail: counts 4 characters as one token. Count real tokens if answers run larger.
+export const MAX_TOKENS = 6_000;
+const MAX_CHARS = MAX_TOKENS * 4;
 const MAX_VALUE = 2_000;
 
 type Row = Record<string, unknown>;

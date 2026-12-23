@@ -3,8 +3,9 @@ import { check, type Options } from "./guard.ts";
 import { clock, WIB } from "./records.ts";
 import { readServices, serviceMapPath } from "./services.ts";
 
-const PAGE = 1000; // CLS returns at most this many raw rows per call.
-const MAX_ROWS = 10_000; // And this many per query.
+export const PAGE = 1000; // CLS returns at most this many raw rows per call.
+export const MAX_ROWS = 10_000; // And this many per query.
+const SQL_ROWS = 100; // What SQL without a LIMIT returns at most.
 const TRACE_ID_BATCH = 100; // Keeps a query well under CLS's 12 KB.
 const UNITS = { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 };
 
@@ -60,21 +61,48 @@ type Found = {
   Results?: Log[];
   Analysis?: boolean;
   AnalysisRecords?: string[];
+  /** The older form of AnalysisRecords. */
+  AnalysisResults?: unknown[];
   ListOver?: boolean;
   Context?: string;
   SamplingRate?: number;
 };
 
-/** Warns when the numbers in a cls.SearchLog response come from a sample. */
-export function checkSampling(
+/** Whether the SQL ends with its own LIMIT. One in a subquery doesn't count. */
+const hasLimit = (query: string) =>
+  /\blimit\s+\d[\d\s,;]*(?:offset\s+\d+[\s;]*)?$/i.test(
+    query.replace(/'[^']*'|"[^"]*"|--.*|\/\*[\s\S]*?\*\//g, ""),
+  );
+
+/** Warns when SQL results come from a sample, or may miss rows. */
+export function checkSql(
   response: unknown,
+  query = "",
   what: string,
   warn: (warning: string) => void,
 ) {
-  const { SamplingRate: rate } = response as Found;
+  const found = response as Found;
+  const rate = found.SamplingRate;
   if (rate && rate < 1) {
     warn(`Tencent sampled the logs of ${what}, so the count is approximate.`);
   }
+  const rows = (found.AnalysisRecords ?? found.AnalysisResults ?? []).length;
+  if (rows === SQL_ROWS && !hasLimit(query)) {
+    warn(
+      `The SQL result of ${what} may be cut off: Tencent returns at most ${SQL_ROWS} rows when it has no LIMIT. Add one to the SQL, such as LIMIT 1000.`,
+    );
+  }
+}
+
+/** A field of a log, also a nested one such as "ctx.trace". */
+function readField(log: Record<string, unknown>, field: string): unknown {
+  if (Object.hasOwn(log, field)) return log[field];
+  return field
+    .split(".")
+    .reduce<unknown>(
+      (value, name) => (value as Record<string, unknown> | null)?.[name],
+      log,
+    );
 }
 
 export const moreMatch = (what: string, rows: number) =>
@@ -115,6 +143,15 @@ export async function queryCls(
       throw new Error(`Set fields.traceId for ${name} in the service map`);
     }
     const ids = [...new Set(call.traceIds.filter((id) => id))];
+    if (ids.length === 0) {
+      const reason = call.traceIds.length
+        ? "every trace ID given is null"
+        : "the list of trace IDs is empty";
+      warn(
+        `${name} was not searched, because ${reason}. No rows here doesn't mean no errors.`,
+      );
+      return [];
+    }
     queries = [];
     for (let i = 0; i < ids.length; i += TRACE_ID_BATCH) {
       const anyId = ids
@@ -132,10 +169,10 @@ export async function queryCls(
     return {
       ...labels,
       time: `${clock(log.Time, WIB)}+07:00`,
-      traceId: values[fields.traceId] ?? null,
-      level: values[fields.level] ?? null,
+      traceId: readField(values, fields.traceId) || null,
+      level: readField(values, fields.level) ?? null,
       // The whole log, so that evidence is never blank.
-      message: values[fields.message] ?? log.LogJson,
+      message: readField(values, fields.message) ?? log.LogJson,
       // The params of cls.DescribeLogContext, which reads BTime as UTC+8.
       context: {
         TopicId: topicId,
@@ -166,16 +203,20 @@ export async function queryCls(
         account,
         params: Context ? { ...params, Context } : params,
       })) as Found;
-      checkSampling(found, name, warn);
+      checkSql(found, query, name, warn);
       // Grouped rows from SQL come all at once.
       if (found.Analysis) {
         const records = found.AnalysisRecords ?? [];
         if (records.length > limit) warn(moreMatch(`${name} groups`, limit));
-        return records
-          .slice(0, limit)
-          .map((record) =>
-            Object.assign({ ...labels }, JSON.parse(record), labels),
-          );
+        return records.slice(0, limit).map((record) => {
+          const columns = JSON.parse(record);
+          // SQL can return a column named like a label, and both are kept.
+          const free = Object.entries(labels).map(([label, value]) => [
+            Object.hasOwn(columns, label) ? `searched_${label}` : label,
+            value,
+          ]);
+          return { ...Object.fromEntries(free), ...columns };
+        });
       }
       const results = found.Results ?? [];
       rows.push(...results.map(toRow));
@@ -185,6 +226,15 @@ export async function queryCls(
         unread = true;
       }
     } while (Context && read < limit);
+  }
+  if (!fields.traceId) {
+    warn(
+      `fields.traceId is empty for ${name} in the service map, so its rows have no trace ID to match on.`,
+    );
+  } else if (rows.length > 0 && rows.every((row) => row.traceId === null)) {
+    warn(
+      `No ${name} row had the trace ID field "${fields.traceId}", so none can be matched. Check fields.traceId in the service map.`,
+    );
   }
   // Each batch is newest first, so they have to be merged.
   if (queries.length > 1) rows.sort((a, b) => b.time.localeCompare(a.time));

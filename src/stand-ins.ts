@@ -8,7 +8,7 @@ export type Seen = Map<string, Set<string>>;
 
 export const STAND_IN = /(?:phone|nik|imsi|iccid|email|masked)_[a-p]{16}/;
 const EACH = new RegExp(`(${STAND_IN.source})`, "g");
-const ONLY = new RegExp(`^${STAND_IN.source}$`);
+export const IS_STAND_IN = new RegExp(`^${STAND_IN.source}$`);
 const MAX_VARIANTS = 100;
 
 /** The real value as each service may have written it. */
@@ -22,10 +22,12 @@ function writings(standIn: string, seen: Seen): string[] {
   // The first one is normalized: for a phone number, only its digits.
   const [first = "", ...others] = found;
   if (!standIn.startsWith("phone_")) return [first, ...others];
-  const prefixes = /^8\d{8,11}$/.test(first)
-    ? ["", "0", "62", "+62", "0062"]
-    : ["", "+"];
-  return [...new Set([...prefixes.map((prefix) => prefix + first), ...others])];
+  // Without the 62 that a landline is normalized with.
+  const national = /^(?:62(?=[2-79])|(?=8))(\d{8,12})$/.exec(first)?.[1];
+  const all = national
+    ? ["", "0", "62", "+62", "0062"].map((prefix) => prefix + national)
+    : [first, `+${first}`];
+  return [...new Set([...all, ...others])];
 }
 
 /** Returns the params to send, and the real values that are now in them. */
@@ -41,7 +43,9 @@ export function putBack(params: unknown, seen: Seen) {
   function variants(text: string, protect = (value: string) => value) {
     return text.split(EACH).reduce(
       (all, part) => {
-        const options = ONLY.test(part) ? real(part).map(protect) : [part];
+        const options = IS_STAND_IN.test(part)
+          ? real(part).map(protect)
+          : [part];
         if (all.length * options.length > MAX_VARIANTS) {
           throw new Error(
             "Too many stand-ins in one text. Search for each of them separately.",
@@ -82,7 +86,7 @@ export function putBack(params: unknown, seen: Seen) {
             .replace(/\\[\s\S]|"/g, (found) =>
               found === '"' ? '\\"' : found === "\\'" ? "'" : found,
             );
-        } else if (!ONLY.test(token)) {
+        } else if (!IS_STAND_IN.test(token)) {
           throw new Error(
             `Write the stand-in in "${token}" on its own or inside quotes.`,
           );

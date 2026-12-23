@@ -160,10 +160,100 @@ test("one call matches gateway errors to service errors across accounts", async 
   );
 });
 
-test("with no trace ID to look for, nothing is searched", async () => {
-  expect(await rows(cls(`{ ${ORDER}, traceIds: [null] }`))).toEqual([]);
-  expect(await rows(cls(`{ ${ORDER}, traceIds: [] }`))).toEqual([]);
+test.each([
+  ["[]", "the list of trace IDs is empty"],
+  ["[null, null]", "every trace ID given is null"],
+])("traceIds %s searches nothing and says so", async (traceIds, reason) => {
+  const { text } = await execute(cls(`{ ${ORDER}, traceIds: ${traceIds} }`));
+  expect(text).toStartWith("Warning: order-service was not searched");
+  expect(text).toContain(reason);
+  expect(text.split("\n").at(-1)).toBe("[]");
   expect(received).toEqual([]);
+});
+
+test("rows that can't be matched by trace ID add a warning", async () => {
+  answerWith(() => found([log({ msg: "a" }), log({ trace_id: "" })]));
+  const none = await execute(cls(`{ ${ORDER} }`));
+  expect(none.text).toStartWith("Warning: No order-service row");
+  expect(none.text).toContain('"trace_id"');
+
+  await saveMap({
+    x: { ...MAP.gateway, fields: { ...MAP.gateway.fields, traceId: "" } },
+  });
+  const unset = await execute(cls(`{ service: "x" }`));
+  expect(unset.text).toStartWith("Warning: fields.traceId is empty for x");
+
+  await saveMap(MAP);
+  answerWith(() => found([log({ msg: "a" }), log({ trace_id: "t" })]));
+  expect((await execute(cls(`{ ${ORDER} }`))).text).not.toContain("Warning");
+});
+
+test("the mapped fields can be nested", async () => {
+  await saveMap({
+    x: {
+      ...MAP.gateway,
+      fields: { traceId: "ctx.trace", level: "log.level", message: "log.msg" },
+    },
+  });
+  answerWith(() =>
+    found([
+      log({ ctx: { trace: "t1" }, log: { level: "ERROR", msg: "nested" } }),
+      log({ "ctx.trace": "t2", "log.level": "WARN", "log.msg": "flat" }),
+    ]),
+  );
+  expect(
+    await rows(cls(`{ service: "x", traceIds: ["t1", "t2"] }`)),
+  ).toMatchObject([
+    { traceId: "t1", level: "ERROR", message: "nested" },
+    { traceId: "t2", level: "WARN", message: "flat" },
+  ]);
+  expect(sent()[0].QueryString).toBe('ctx.trace:"t1" OR ctx.trace:"t2"');
+});
+
+test("SQL columns named like the labels are kept beside them", async () => {
+  answerWith(() =>
+    found([], {
+      Analysis: true,
+      AnalysisRecords: [
+        `{"service":"payment","n":2}`,
+        `{"service":"billing","n":1}`,
+      ],
+    }),
+  );
+  const labels = { account: "dt", searched_service: "order-service" };
+  expect(
+    await rows(
+      cls(
+        `{ service: "order-service", query: "* | select service, count(*) as n group by service" }`,
+      ),
+    ),
+  ).toEqual([
+    { ...labels, service: "payment", n: 2 },
+    { ...labels, service: "billing", n: 1 },
+  ]);
+});
+
+test.each([
+  ["* | select a", 100, true],
+  ["* | select a", 99, false],
+  ["* | select a limit 100", 100, false],
+  ["* | select a LIMIT 100;", 100, false],
+  ["* | select a from (select a limit 500)", 100, true],
+  ["* | select a where b = 'limit 5'", 100, true],
+])("%s with %d rows warns of the default cut: %p", async (query, n, warns) => {
+  answerWith(() =>
+    found([], {
+      Analysis: true,
+      AnalysisRecords: Array.from({ length: n }, () => `{"a":1}`),
+    }),
+  );
+  for (const call of [
+    `cls({ service: "order-service", query: ${JSON.stringify(query)} })`,
+    `tencent({ action: "cls.SearchLog", account: "dt", params: { TopicId: "t", From: 1, To: 2, QueryString: ${JSON.stringify(query)} } })`,
+  ]) {
+    const { text } = await execute(`await ${call}; return 1`);
+    expect(text.includes("100 rows when it has no LIMIT")).toBe(warns);
+  }
 });
 
 test("many trace IDs are searched in batches, newest rows first", async () => {

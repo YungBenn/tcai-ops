@@ -22,7 +22,18 @@ useServer();
 test("a client sees one tool that explains what a script can use", async () => {
   const { tools } = await client.listTools();
   expect(tools.map((tool) => tool.name)).toEqual(["execute"]);
-  for (const text of ["tencent(", "cls.SearchLog", "dt", "api", "return"]) {
+  for (const text of [
+    "tencent(",
+    "cls.SearchLog",
+    "dt",
+    "api",
+    "return",
+    "about 6,000 tokens",
+    "At most 10 run at once",
+    "after 60 seconds",
+    "256 MB",
+    "Tencent's own response",
+  ]) {
     expect(tools[0]?.description).toContain(text);
   }
 });

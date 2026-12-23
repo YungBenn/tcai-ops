@@ -154,8 +154,13 @@ Note what each step did, including exact error messages.
 
 ## Known gaps
 
-- Phone numbers written with dots (`0812.3456.7890`) are not masked.
-- A password or token written in free text, with no field name and no recognisable shape, is not removed.
+Masking works by patterns and field names, so some values can still show. For the ones marked *, listing the field that holds the value under `"mask"` in the service map covers it.
+
+- A password or token written in free text, with no field name and no recognisable shape, is not removed.*
+- An unquoted secret in text is removed up to the next space, or up to a comma or `&` followed by what looks like another field. The rest of a password such as `a b` or `a,b=c` stays.*
+- A masked value in text, such as an address, ends at the end of its line.
+- Phone numbers with separators other than spaces, dashes, dots and brackets are not masked. Neither are `81.234.567.890` and `62.812.345.678`, which could be an IP address or an amount. With `0` or `+62` in front they are masked.*
+- SQL can return an identifier in pieces, such as `substr(msisdn,1,6), substr(msisdn,7)`, which no pattern finds. This stays allowed, because the guard prevents mistakes, not a hostile agent.* SQL that names a field under `"mask"` is refused.
 - A script stuck inside one built-in call on a huge sparse array can't be stopped at 60 seconds. Restart Claude Code.
 - Stand-ins from an earlier Claude Code session are refused. Rerun the query that showed them.
 

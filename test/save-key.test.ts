@@ -8,9 +8,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
+import { ROOT } from "./helpers.ts";
 
-const ROOT = resolve(import.meta.dir, "..");
 // Longer than the 1,024 bytes a terminal accepts per line outside raw mode.
 const TOKEN = `fake-token-${"t".repeat(3000)}`;
 const PASTED = ["fake-id", "fake-secret", TOKEN];

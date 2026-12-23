@@ -1,22 +1,22 @@
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { Writable } from "node:stream";
 import { z } from "zod";
 import {
   ACCOUNTS,
+  type Account,
   commandLine,
   type Key,
   type Keys,
   keyProblem,
   type Options,
+  PRIVATE_FOLDER,
   readKeys,
+  SAVE_KEY,
   tencentClient,
 } from "./guard.ts";
 import { RecordFailed, recorded } from "./records.ts";
-
-type Account = (typeof ACCOUNTS)[number];
 
 const Identity = z.object({ AccountId: z.string().min(1) });
 
@@ -25,7 +25,7 @@ export async function saveKey(args: string[], options: Options) {
     const account = ACCOUNTS.find((name) => name === args[0]);
     if (!account || args.length !== 1) {
       throw new Error(
-        `Usage: ${commandLine(`save-key <${ACCOUNTS.join("|")}>`)}\nThe key itself is asked for at a hidden prompt. Never pass it as an argument.`,
+        `Usage: ${commandLine(SAVE_KEY)}\nThe key itself is asked for at a hidden prompt. Never pass it as an argument.`,
       );
     }
     if (!process.stdin.isTTY || !process.stdout.isTTY) {
@@ -131,17 +131,12 @@ async function fetchAccountId(
     }
     // Only the code is shown, because Tencent's message may repeat the key.
     const { code, message } = error as { code?: string; message: string };
-    const problem = keyProblem(code);
-    if (problem === "clock") {
-      throw new Error(
-        `Tencent refused the request because this computer's clock is wrong (${code}). Correct the clock and try again. Nothing was saved.`,
-      );
-    }
-    if (problem === "key") {
-      throw new Error(
-        `Tencent rejected this key: it is invalid or has expired (${code}). Copy a fresh key from CloudShell. Nothing was saved.`,
-      );
-    }
+    const problem = keyProblem(
+      code,
+      account,
+      "Copy a fresh key from CloudShell.",
+    );
+    if (problem) throw new Error(`${problem} Nothing was saved.`);
     throw new Error(
       `Tencent couldn't check this key: ${code || message}. Nothing was saved.`,
     );
@@ -186,7 +181,5 @@ async function writeKeys(folder: string, keys: Keys) {
 
 // In the executable, import.meta.main is true in every file.
 if (import.meta.main && !Bun.isStandaloneExecutable) {
-  await saveKey(process.argv.slice(2), {
-    folder: join(homedir(), ".config", "tcai-ops"),
-  });
+  await saveKey(process.argv.slice(2), { folder: PRIVATE_FOLDER });
 }

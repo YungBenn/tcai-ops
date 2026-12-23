@@ -33,7 +33,14 @@ const failure = (Code: string, Message = "details") => ({
   RequestId: "r1",
 });
 const found = {
-  Results: [{ Time: 1, PkgId: "p", PkgLogId: "1", LogJson: `{"msg":"502"}` }],
+  Results: [
+    {
+      Time: 1,
+      PkgId: "p",
+      PkgLogId: "1",
+      LogJson: `{"trace":"t","msg":"502"}`,
+    },
+  ],
   ListOver: true,
 };
 /** Fails for the account dt only. */

@@ -2,9 +2,8 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-
-const ROOT = resolve(import.meta.dir, "..");
+import { join } from "node:path";
+import { ROOT } from "./helpers.ts";
 
 const field = (name: string, type: string, member: string, extra = {}) => ({
   name,

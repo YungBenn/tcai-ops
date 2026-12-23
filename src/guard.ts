@@ -1,3 +1,4 @@
+import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { CommonClient } from "tencentcloud-sdk-nodejs-common";
 import { z } from "zod";
@@ -13,9 +14,15 @@ export type Options = {
   timeLimitMs?: number;
 };
 
-export const ACCOUNTS = ["dt", "api"] as const;
+/** Holds the keys, the service map, the stand-in secret and the call records. */
+export const PRIVATE_FOLDER = join(homedir(), ".config", "tcai-ops");
 
-const MAX_RUNNING = 10;
+export const ACCOUNTS = ["dt", "api"] as const;
+export type Account = (typeof ACCOUNTS)[number];
+/** The command that saves a key, as shown in usage messages. */
+export const SAVE_KEY = `save-key <${ACCOUNTS.join("|")}>`;
+
+export const MAX_RUNNING = 10;
 const RETRY_DELAYS = [300, 600, 1200];
 // A call that hangs is stopped, and not retried, to stay within a script's 60 seconds.
 const TIMEOUT_SECONDS = 40;
@@ -85,7 +92,7 @@ export async function readKeys(folder: string): Promise<Keys> {
 }
 
 // Read on every call, so a refreshed key works without a restart.
-async function readKey(folder: string, account: (typeof ACCOUNTS)[number]) {
+async function readKey(folder: string, account: Account) {
   const key = (await readKeys(folder))[account];
   if (!key) {
     throw new CallFailed(
@@ -106,12 +113,23 @@ export function commandLine(command: string, from = "") {
 const refreshKey = (account: string) =>
   `Copy a fresh key from CloudShell, then run this in your own terminal: ${commandLine(`save-key ${account}`, `--cwd "${resolve(import.meta.dir, "..")}" `)}`;
 
-/** What an error code says about the key or the clock, if anything. */
-export function keyProblem(code = ""): "clock" | "key" | undefined {
-  if (code === "AuthFailure.SignatureExpire") return "clock";
+/**
+ * What to tell the user when an error code is about the key or the clock. Never
+ * holds Tencent's own message, because that may repeat the key.
+ */
+export function keyProblem(
+  code: string | undefined,
+  account: Account,
+  refresh: string,
+) {
+  if (code === "AuthFailure.SignatureExpire") {
+    return `Tencent refused the request for ${account} because this computer's clock is wrong (${code}). Correct the clock and try again.`;
+  }
   // The key is fine, but its user lacks a permission.
-  if (code === "AuthFailure.UnauthorizedOperation") return undefined;
-  return /^AuthFailure|AccessKey/.test(code) ? "key" : undefined;
+  if (!code || code === "AuthFailure.UnauthorizedOperation") return undefined;
+  return /^AuthFailure|AccessKey/.test(code)
+    ? `The key for ${account} is invalid or has expired (${code}). ${refresh}`
+    : undefined;
 }
 
 type TencentError = { code?: string; httpCode?: number; message: string };
@@ -244,17 +262,8 @@ export async function callTencent(
     } catch (error) {
       if (error instanceof RecordFailed) throw new CallFailed(error.message);
       const { code, httpCode, message } = error as TencentError;
-      // Only the code is shown for a key, because the message may repeat it.
-      switch (keyProblem(code)) {
-        case "clock":
-          throw new CallFailed(
-            `Tencent refused the request for ${account} because this computer's clock is wrong (${code}). Correct the clock and try again.`,
-          );
-        case "key":
-          throw new CallFailed(
-            `The key for ${account} is invalid or has expired (${code}). ${refreshKey(account)}`,
-          );
-      }
+      const problem = keyProblem(code, account, refreshKey(account));
+      if (problem) throw new CallFailed(problem);
       const reason = code ?? (httpCode && `HTTP ${httpCode}`);
       throw new CallFailed(
         `${call.action} on ${account} failed: ${[reason, message].filter(Boolean).join(": ")}`,

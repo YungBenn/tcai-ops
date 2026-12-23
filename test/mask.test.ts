@@ -38,6 +38,13 @@ beforeEach(async () => {
   );
 });
 
+const setTraceId = async (traceId: string) => {
+  const file = Bun.file(join(folder, "services.json"));
+  const map = await file.json();
+  map.orders.fields.traceId = traceId;
+  await Bun.write(file, JSON.stringify(map));
+};
+
 const found = (...logs: unknown[]) => ({
   Results: logs.map((log) => ({
     Time: 1782198306007,
@@ -106,6 +113,15 @@ test.each([
   "0812-3456-7890 200 OK",
   "081234567890 200 OK",
   "081234567890 081234567890",
+  "081-234-567-890",
+  "081 234 567 890",
+  "+62 81 234 567 890",
+  "0812.3456.7890",
+  "081.234.567.890",
+  "+62.812.3456.7890",
+  "62.812.3456.7890",
+  "812.3456.7890",
+  "0812.34567890",
 ])("the phone number %s gets the same stand-in", async (written) => {
   const standIn = await seenText("081234567890");
   expect(standIn).toMatch(PHONE);
@@ -114,15 +130,87 @@ test.each([
   expect(text).not.toMatch(/\d{4}/);
 });
 
-test("a very long line is masked quickly", async () => {
-  for (const part of ["8", "://a:", "a.", '\\\\"', "password=["]) {
-    answerWith(() => found({ msg: part.repeat(200_000 / part.length) }));
-    const { text } = await execute(
+test.each([
+  "02112345678",
+  "622112345678",
+  "+622112345678",
+  "+62 21 1234 5678",
+  "(021) 1234-5678",
+  "(021) 12345678",
+  "021-12345678",
+  "021.1234.5678",
+])("the landline %s gets the same stand-in", async (written) => {
+  const standIn = await seenText("02112345678");
+  expect(standIn).toMatch(PHONE);
+  expect(await seenText(`to=${written};`)).toContain(standIn);
+});
+
+test.each([
+  "from 10.20.30.40 to 81.234.156.189:8080 and 62.81.234.156",
+  "Chrome/81.0.4044.138 v8.12.3456 build 10.0.22621.3447",
+  "took 812.34567890 s, 62812.3456789 s, 0.0812345678901 s",
+  "at 1782198306.007 and 20260812.081234 and 0812.123456",
+  "12:00:05.021123456 12:00:05,021 1234567 INFO",
+  "2026-08-12T08:12:34.081234567+07:00 12.08.2026 08:12:34",
+  "Rp 812.500.000.000",
+])("other numbers stay intact: %s", async (text) => {
+  expect(await seenText(text)).toBe(text);
+});
+
+test.each([
+  "2026-12-23-budi@gmail.com",
+  `${UUID}-budi@gmail.com`,
+  "081234567890.budi@gmail.com",
+])("the whole email %s becomes one stand-in", async (email) => {
+  expect(await seenText(`to ${email}, ok`)).toMatch(/^to email_[a-p]{16}, ok$/);
+});
+
+test("1 MB of hostile text is masked quickly", async () => {
+  for (const part of [
+    "8",
+    "8-",
+    "0812.",
+    "://a:",
+    "a.",
+    "a@",
+    '\\\\"',
+    "\\",
+    " ",
+    ",",
+    "<",
+    "<a ",
+    "<a>",
+    "<password>",
+    "{",
+    "[",
+    '["',
+    '{"a":',
+    '{"api":[',
+    "password=[",
+    "password=(a",
+    "password=x,",
+    "password=a;",
+    "address.street=a ",
+    "customerName=Jl. ",
+    "Cookie: a; ",
+    "trace_id=[",
+    'trace_id=\\"a',
+    'a=\\"',
+    "eyJ-",
+    "a.eyJ-",
+    "abc-",
+    "Bearer ",
+    "-----BEGIN ",
+    "0f8fad5b-",
+  ]) {
+    answerWith(() => found({ msg: part.repeat(1_000_000 / part.length) }));
+    const { text, isError } = await execute(
       `const start = Date.now(); await ${search()}; return Date.now() - start`,
     );
-    expect(Number(text)).toBeLessThan(2000);
+    expect([part, isError]).toEqual([part, false]);
+    expect([part, Number(text) < 1000 || text]).toEqual([part, true]);
   }
-});
+}, 60_000);
 
 test("a customer has the same stand-in in both accounts", async () => {
   answerWith(({ headers }: Received) =>
@@ -134,7 +222,7 @@ test("a customer has the same stand-in in both accounts", async () => {
     const [gateway] = await cls({ service: "gateway" });
     const order = JSON.parse((await ${search()}).Results[0].LogJson);
     return gateway.message === "timeout for " + order.msisdn;`);
-  expect(text).toBe("true");
+  expect(text).toEndWith("\ntrue");
 });
 
 test("stand-ins stay the same in a later session, with a private secret", async () => {
@@ -249,10 +337,73 @@ test.each([
   ["mysql --password hunter2 -h x", "mysql --password [removed] -h x"],
   ["user=ann pass=hunter2", "user=ann pass=[removed]"],
   ["basic authentication failed", "basic authentication failed"],
+  ["password=Xk9,hunter2", "password=[removed]"],
+  ["password=Xk9&|;)hunter2, user=ann", "password=[removed], user=ann"],
+  ["password=(hunter2,user=ann", "password=[removed]"],
+  ["password='it''s hunter2' user=ann", "password='[removed]' user=ann"],
+  ["mysql --password 'a hunter2' -h x", "mysql --password [removed] -h x"],
+  ["Cookie: a=x,hunter2; b=hunter2", "Cookie: [removed]"],
+  ["Authorization: Bearer x,hunter2 ok", "Authorization: [removed] ok"],
+  [
+    `body {"credentials":{"a":{"b":{"c":"hunter2"}}},"n":1}`,
+    `body {"credentials":[removed],"n":1}`,
+  ],
+  [
+    `body {"credentials":{"a":"} \\" ]","b":[["hunter2"]]},"n":1}`,
+    `body {"credentials":[removed],"n":1}`,
+  ],
+  [`cut {"credentials":{"a":{"b":"hunter2`, `cut {"credentials":[removed]`],
+  [
+    "credentials=Login(user=ann, id=hunter2), n=1",
+    "credentials=[removed], n=1",
+  ],
+  [
+    "<credentials><id>hunter2</id></credentials><n>1</n>",
+    "<credentials>[removed]</credentials><n>1</n>",
+  ],
+  ["<msg>password=hunter2</msg><n>1</n>", "password=[removed]</msg><n>1</n>"],
+  [`body {"api":{"id":1,"key":"hunter2"}}`, `{"id":1,"key":"[removed]"}`],
 ])("secrets are removed inside text: %s", async (text, expected) => {
   const shown = await seenText(text);
   expect(shown).toContain(expected);
   expect(shown).not.toContain("ter2");
+});
+
+test("a secret name can be split over nested fields", async () => {
+  const log = await seen({
+    api: { key: "hunter2", name: "x" },
+    client: "key=hunter2 n=1",
+  });
+  expect(log).toEqual({
+    api: { key: "[removed]", name: "x" },
+    client: "key=[removed] n=1",
+  });
+});
+
+test.each([
+  ["id", { customer: { id: "081234567890" } }],
+  ["id", { customer: { id: "3201234567890123" } }],
+  ["id", { msg: `{"customer":{"id":"3201234567890123"}} x` }],
+  ["id", { msg: `x {"customer":{"id":"3201234567890123"}}` }],
+  ["trace", { msg: `trace: "customer 081234567890 budi@mail.com"` }],
+  ["trace", { trace: "customer 081234567890 budi@mail.com" }],
+  ["trace", { trace: "081234567890" }],
+  ["trace", { trace: "budi@mail.com" }],
+  ["ctx.trace", { trace: "3201234567890123" }],
+])("the trace ID field %s doesn't exempt %j", async (traceId, log) => {
+  await setTraceId(traceId);
+  expect(JSON.stringify(await seen(log))).not.toMatch(
+    /081234567890|budi@|3201234567890123/,
+  );
+});
+
+test.each([
+  ["trace", { trace: "3201234567890123" }],
+  ["ctx.trace", { ctx: { trace: "3201234567890123" } }],
+  ["ctx.trace", { "ctx.trace": "3201234567890123" }],
+])("a trace ID like a NIK stays intact in its field %s", async (id, log) => {
+  await setTraceId(id);
+  expect(await seen(log)).toEqual(log);
 });
 
 test("trace IDs, span IDs and UUIDs are left intact", async () => {
@@ -307,7 +458,47 @@ test("extra fields of the service map become stand-ins", async () => {
   const { text } = await execute(
     `return (await cls({ service: "orders" }))[0].message`,
   );
-  expect(text).toBe(JSON.stringify(masked.msg));
+  expect(text).toEndWith(`\n${JSON.stringify(masked.msg)}`);
+});
+
+test.each([
+  ["address.street", `body {"address":{"street":"SECRET"},"n":1}`],
+  ["address.street", `body {"address":{"no":[1,"}"],"street":"SECRET"}}`],
+  [
+    "address.street",
+    `{\\"address\\":{\\"note\\":\\"a } b\\",\\"street\\":\\"SECRET\\"}}`,
+  ],
+  ["address.street", `cut {"address":{"street":"SEC RET`],
+  ["address.street", "saved address=Address(id=1, street=SECRET), n=1"],
+  ["address.street", "<address><no>1</no><street>SECRET</street></address>"],
+  ["address.street", "address.street=SECRET, n=1"],
+  ["address", "address.street=SECRET, n=1"],
+])("the extra field %s is masked in text: %s", async (mask, msg) => {
+  const file = Bun.file(join(folder, "services.json"));
+  const map = await file.json();
+  map.orders.mask = [mask];
+  await Bun.write(file, JSON.stringify(map));
+  const text = await seenText(msg);
+  expect(text).toContain("masked_");
+  expect(text).not.toMatch(/SEC|RET/);
+  if (msg.includes("n=1")) expect(text).toEndWith(", n=1");
+  if (msg.includes(`"n":1`)) expect(text).toEndWith(`,"n":1}`);
+});
+
+test("a dotted extra field leaves the same name elsewhere alone", async () => {
+  const text = `got {"address":{"id":1},"shop":{"street":"Main"}}`;
+  expect(await seenText(text)).toBe(text);
+});
+
+test.each([
+  ["Jl. Sudirman No. 5, Jakarta Selatan", ""],
+  ["Jl. Sudirman No. 5, Jakarta Selatan", ", status=ok"],
+  ["Jl. Sudirman (Blok B); RT:01/02 No: 5, Jakarta", "; status: ok"],
+  ["Jl. D'Angelo & Co", " status=ok"],
+])("a masked value runs up to the next field: %s%s", async (value, rest) => {
+  expect(await seenText(`customerName=${value}${rest}`)).toMatch(
+    new RegExp(`^customerName=masked_[a-p]{16}${rest}$`),
+  );
 });
 
 test.each([
@@ -316,6 +507,10 @@ test.each([
   "* | select address as x",
   "* | select json_extract_scalar(body, '$.password') as x",
   "* | select access_token as x",
+  `* | select "api.key" as k`,
+  `* | select "api"."key" as k`,
+  "* | select api . key as k",
+  `* | select json_extract_scalar(body, '$["api"]["key"]') as k`,
   `msg:"a | select customerName"`,
 ])("SQL that names a masked or secret field is refused: %s", async (query) => {
   for (const script of [

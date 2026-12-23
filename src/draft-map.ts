@@ -1,19 +1,20 @@
 // Writes a draft service map from the log topics in each saved account:
 //   bun run draft-map
 import { mkdir, writeFile } from "node:fs/promises";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import {
   ACCOUNTS,
+  type Account,
   CallFailed,
   callTencent,
   commandLine,
   type Options,
+  PRIVATE_FOLDER,
   readKeys,
+  SAVE_KEY,
 } from "./guard.ts";
 import { type Service, serviceMapPath } from "./services.ts";
 
-type Account = (typeof ACCOUNTS)[number];
 type Topic = { TopicId: string; TopicName: string; Index?: boolean };
 
 const PAGE = 100; // cls.DescribeTopics returns at most this many.
@@ -109,9 +110,7 @@ async function writeDraft(options: Options) {
 
   const keys = await readKeys(folder);
   if (!ACCOUNTS.some((account) => keys[account])) {
-    throw new Error(
-      `No key is saved. First run: ${commandLine("save-key <dt|api>")}`,
-    );
+    throw new Error(`No key is saved. First run: ${commandLine(SAVE_KEY)}`);
   }
 
   // The params hold no customer data, so they are recorded as they are.
@@ -193,5 +192,5 @@ export async function draftMap(options: Options) {
 
 // In the executable, import.meta.main is true in every file.
 if (import.meta.main && !Bun.isStandaloneExecutable) {
-  await draftMap({ folder: join(homedir(), ".config", "tcai-ops") });
+  await draftMap({ folder: PRIVATE_FOLDER });
 }
