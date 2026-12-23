@@ -6,13 +6,13 @@
 
 - 01: Run one allowlisted call through `execute`
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Spec:** `../spec.md`
 
-- [ ] A script that loops forever is stopped at the time limit
-- [ ] A script that waits forever, or waits on a call that never answers, is stopped at the time limit
-- [ ] A script that fills memory is stopped at the memory limit
-- [ ] The limits are 60 seconds, including waiting, and 256 MB. Tests can use a shorter time limit
-- [ ] After each of these, the next `execute` call works normally
-- [ ] A late answer to a stopped script causes no error or crash
+- [x] A script that loops forever is stopped at the time limit
+- [x] A script that waits forever, or waits on a call that never answers, is stopped at the time limit
+- [x] A script that fills memory is stopped at the memory limit
+- [x] The limits are 60 seconds, including waiting, and 256 MB. Tests can use a shorter time limit
+- [x] After each of these, the next `execute` call works normally
+- [x] A late answer to a stopped script causes no error or crash
