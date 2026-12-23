@@ -10,6 +10,7 @@ import {
   callTencent,
   type Options,
 } from "./guard.ts";
+import { loadMasker } from "./mask.ts";
 import { runScript } from "./sandbox.ts";
 
 const DESCRIPTION = `Run a JavaScript script that reads from Tencent Cloud, and get back only what it returns.
@@ -33,6 +34,8 @@ Available to the script:
     params: the parameters of that action, as in Tencent's API documentation
     account: ${ACCOUNTS.join(" or ")} (required)
 If an account can't be read, cls resolves to [] and tencent resolves to null, and a warning on top of the answer says why. The script goes on, so the other account's rows still come back.
+Customer data is masked before the script sees it. A customer identifier becomes a stand-in such as phone_..., nik_..., imsi_..., iccid_..., email_... or masked_..., and the same identifier has the same stand-in in every account, so match on stand-ins. Passwords, tokens and keys become [removed]. Any 15 or 16 digit number is masked, so an order ID may show as imsi_... or nik_....
+SQL that names a masked or secret field is refused, even inside quotes. Use that word in the search part, before the first |.
 Use Promise.all to run several calls in parallel. At most 10 run at once.
 Nothing else is available: no files, network, environment variables, imports or timers.
 
@@ -60,8 +63,20 @@ export async function serve(options: Options) {
     async ({ script }) => {
       // Collected outside the sandbox, so a script can't hide them.
       const warnings = new Set<string>();
-      const warn = (warning: string) => warnings.add(`Warning: ${warning}`);
-      const tencent = (call: unknown) => callTencent(call, options);
+      const masker = await loadMasker(options.folder);
+      const warn = (warning: string) =>
+        warnings.add(masker.text(`Warning: ${warning}`));
+      // Everything read from Tencent passes here, so nothing real gets further.
+      const tencent = async (call: unknown) => {
+        const rules = await masker.rulesFor(call);
+        try {
+          return rules.mask(await callTencent(call, options));
+        } catch (error) {
+          // Tencent can echo the query in an error.
+          if (error instanceof Error) error.message = rules.text(error.message);
+          throw error;
+        }
+      };
       const orElse = async <T>(instead: T, call: Promise<T>) => {
         try {
           return await call;
@@ -90,7 +105,7 @@ export async function serve(options: Options) {
         },
         cls: (call) => orElse([], queryCls(call, options, tencent, warn)),
       });
-      const body = formatAnswer(text, warn);
+      const body = formatAnswer(isError ? masker.text(text) : text, warn);
       const answer = [...warnings, body].join("\n");
       return { content: [{ type: "text", text: answer }], isError };
     },

@@ -59,6 +59,16 @@ export function check<T>(
   throw new Error(`${what}: ${z.prettifyError(result.error)}`);
 }
 
+type Reviver = (key: string, value: unknown, at: { source: string }) => unknown;
+
+/** Reads JSON, with whole numbers too long for JavaScript as strings. */
+export function parseJson(text: string): unknown {
+  const keepDigits: Reviver = (_, value, { source }) =>
+    Number.isInteger(value) && !Number.isSafeInteger(value) ? source : value;
+  // TypeScript doesn't know the third argument yet.
+  return JSON.parse(text, keepDigits as Parameters<typeof JSON.parse>[1]);
+}
+
 export async function readKeys(folder: string): Promise<Keys> {
   const path = join(folder, "keys.json");
   const file = Bun.file(path);
@@ -143,17 +153,31 @@ export function tencentClient(
   credential: Key,
   fakeApi?: string,
 ) {
-  return new CommonClient(`${product}.intl.tencentcloudapi.com`, version, {
-    credential,
-    region: "ap-jakarta",
-    // The fake API acts as an HTTP proxy, so tests see the real host name.
-    profile: {
-      httpProfile: {
-        reqTimeout: TIMEOUT_SECONDS,
-        ...(fakeApi && { protocol: "http://", proxy: fakeApi }),
+  const client = new CommonClient(
+    `${product}.intl.tencentcloudapi.com`,
+    version,
+    {
+      credential,
+      region: "ap-jakarta",
+      // The fake API acts as an HTTP proxy, so tests see the real host name.
+      profile: {
+        httpProfile: {
+          reqTimeout: TIMEOUT_SECONDS,
+          ...(fakeApi && { protocol: "http://", proxy: fakeApi }),
+        },
       },
     },
+  );
+  // The SDK reads JSON in a way that rounds long numbers, such as an ICCID.
+  // biome-ignore lint/complexity/useLiteralKeys: it is private in the SDK's types
+  const parseResponse = client["parseResponse"].bind(client);
+  Object.assign(client, {
+    parseResponse(response: Response) {
+      response.json = async () => parseJson(await response.text());
+      return parseResponse(response);
+    },
   });
+  return client;
 }
 
 export async function callTencent(
