@@ -25,6 +25,8 @@ const FIELD_NAMES = {
   message: ["message", "msg", "logmessage", "content"],
 };
 
+const count = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
+
 /** A name is only given when exactly one field of the row fits. */
 function guessFields(row: object): Service["fields"] {
   const guess = (candidates: string[]) => {
@@ -129,7 +131,7 @@ async function writeDraft(options: Options) {
         process.exitCode = 1;
         return [];
       }
-      console.log(`${account}: ${topics.length} searchable topics`);
+      console.log(`${account}: ${count(topics.length, "searchable topic")}`);
       return Promise.all(
         topics.map(
           async ({ TopicId, TopicName }): Promise<[string, Service]> => {
@@ -158,7 +160,7 @@ async function writeDraft(options: Options) {
   if (!found.length) throw new Error("No topics to list, so no draft written.");
   if (unsampled.length) {
     console.log(
-      `Couldn't read a sample row from ${unsampled.length} ${unsampled.length === 1 ? "topic" : "topics"}, so the field names are empty. First reason: ${unsampled[0]}`,
+      `Couldn't read a sample row from ${count(unsampled.length, "topic")}, so the field names are empty. First reason: ${unsampled[0]}`,
     );
   }
   await mkdir(folder, { recursive: true, mode: 0o700 });
