@@ -1,0 +1,7 @@
+node_modules/
+dist/
+*.exe
+.env*
+.DS_Store
+# Names companies, so it stays local
+*research.md
