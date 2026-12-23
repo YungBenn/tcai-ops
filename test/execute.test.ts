@@ -1,80 +1,23 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { createHash, createHmac } from "node:crypto";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { Client } from "@modelcontextprotocol/client";
-import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import {
+  answerWith,
+  api,
+  client,
+  connect,
+  execute,
+  folder,
+  KEYS,
+  type Received,
+  received,
+  useServer,
+} from "./helpers.ts";
 
-const ROOT = resolve(import.meta.dir, "..");
-const KEYS = {
-  dt: { secretId: "dt-id", secretKey: "dt-secret", token: "dt-token" },
-  api: { secretId: "api-id", secretKey: "api-secret", token: "api-token" },
-};
 const SEARCH = `{ TopicId: "t1", From: 1, To: 2, QueryString: "level:ERROR" }`;
 
-type Received = { url: string; headers: Headers; body: string };
-
-let folder: string;
-let received: Received[];
-let answer: (request: Received) => unknown;
-let api: ReturnType<typeof Bun.serve>;
-let client: Client;
-
-// The same flags as in src/main.ts.
-async function connect(script: string, args: string[] = [], options = {}) {
-  const connected = new Client({ name: "test", version: "1.0.0" });
-  await connected.connect(
-    new StdioClientTransport({
-      command: process.execPath,
-      args: [
-        "--no-env-file",
-        `--config=${join(ROOT, "empty.toml")}`,
-        join(ROOT, script),
-        ...args,
-      ],
-      ...options,
-    }),
-  );
-  return connected;
-}
-
-async function execute(script: string) {
-  const result = await client.callTool({
-    name: "execute",
-    arguments: { script },
-  });
-  const [block] = result.content;
-  if (block?.type !== "text") throw new Error("Expected one text block");
-  return { text: block.text, isError: result.isError ?? false };
-}
-
-beforeEach(async () => {
-  folder = mkdtempSync(join(tmpdir(), "tcai-ops-"));
-  await Bun.write(join(folder, "keys.json"), JSON.stringify(KEYS));
-  received = [];
-  answer = () => ({ Results: [], RequestId: "r1" });
-  api = Bun.serve({
-    port: 0,
-    hostname: "127.0.0.1",
-    async fetch(request) {
-      const call = {
-        url: request.url,
-        headers: request.headers,
-        body: await request.text(),
-      };
-      received.push(call);
-      return Response.json({ Response: await answer(call) });
-    },
-  });
-  client = await connect("test/server.ts", [folder, api.url.href]);
-});
-
-afterEach(async () => {
-  await client.close();
-  await api.stop(true);
-  rmSync(folder, { recursive: true, force: true });
-});
+useServer();
 
 test("a client sees one tool that explains what a script can use", async () => {
   const { tools } = await client.listTools();
@@ -85,7 +28,7 @@ test("a client sees one tool that explains what a script can use", async () => {
 });
 
 test("a script gets the answer to an allowlisted call", async () => {
-  answer = () => ({ Results: [{ LogJson: "boom" }], RequestId: "r1" });
+  answerWith(() => ({ Results: [{ LogJson: "boom" }], RequestId: "r1" }));
   const { text, isError } = await execute(`
     const found = await tencent({ action: "cls.SearchLog", account: "dt", params: ${SEARCH} });
     return found.Results[0].LogJson; // a trailing comment is fine`);
@@ -100,11 +43,11 @@ test("a script gets the answer to an allowlisted call", async () => {
 
 test("several calls run in parallel", async () => {
   const bothArrived = Promise.withResolvers<void>();
-  answer = async ({ headers }) => {
+  answerWith(async ({ headers }) => {
     if (received.length === 2) bothArrived.resolve();
     await bothArrived.promise; // Never answers if the calls run one by one.
     return { from: headers.get("x-tc-token") };
-  };
+  });
   const { text } = await execute(`
     const call = (account) => tencent({ action: "cls.SearchLog", account, params: ${SEARCH} });
     return (await Promise.all([call("dt"), call("api")])).map((r) => r.from);`);
@@ -210,10 +153,10 @@ test.each(["", `account: "ess",`, `account: "constructor",`])(
 );
 
 test("a Tencent error reaches the script with its code", async () => {
-  answer = () => ({
+  answerWith(() => ({
     Error: { Code: "FailedOperation.X", Message: "topic is gone" },
     RequestId: "r1",
-  });
+  }));
   const { text, isError } = await execute(
     `return tencent({ action: "cls.SearchLog", account: "dt", params: ${SEARCH} })`,
   );
