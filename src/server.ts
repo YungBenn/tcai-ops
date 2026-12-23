@@ -12,6 +12,7 @@ import {
 } from "./guard.ts";
 import { loadMasker } from "./mask.ts";
 import { runScript } from "./sandbox.ts";
+import type { Seen } from "./stand-ins.ts";
 
 const DESCRIPTION = `Run a JavaScript script that reads from Tencent Cloud, and get back only what it returns.
 
@@ -35,6 +36,7 @@ Available to the script:
     account: ${ACCOUNTS.join(" or ")} (required)
 If an account can't be read, cls resolves to [] and tencent resolves to null, and a warning on top of the answer says why. The script goes on, so the other account's rows still come back.
 Customer data is masked before the script sees it. A customer identifier becomes a stand-in such as phone_..., nik_..., imsi_..., iccid_..., email_... or masked_..., and the same identifier has the same stand-in in every account, so match on stand-ins. Passwords, tokens and keys become [removed]. Any 15 or 16 digit number is masked, so an order ID may show as imsi_... or nik_....
+To follow a customer, use the stand-in in a query as if it were the real value: msisdn:phone_... or "phone_..." in the search part, where every way of writing a phone number is tried. In SQL, put it in single quotes after =, !=, IN ( or LIKE '%...%'; for a number field, use cast(field as varchar) = 'phone_...'. A stand-in from an earlier session is refused: rerun the query that showed it.
 SQL that names a masked or secret field is refused, even inside quotes. Use that word in the search part, before the first |.
 Use Promise.all to run several calls in parallel. At most 10 run at once.
 Nothing else is available: no files, network, environment variables, imports or timers.
@@ -52,6 +54,8 @@ type SearchCall = {
 };
 
 export async function serve(options: Options) {
+  // Kept between scripts, so a stand-in can be used in a later one.
+  const seen: Seen = new Map();
   const server = new McpServer({ name: "tcai-ops", version: "0.1.0" });
   server.registerTool(
     "execute",
@@ -64,18 +68,24 @@ export async function serve(options: Options) {
     async ({ script }) => {
       // Collected outside the sandbox, so a script can't hide them.
       const warnings = new Set<string>();
-      const masker = await loadMasker(options.folder);
+      const masker = await loadMasker(options.folder, seen);
       const warn = (warning: string) =>
         warnings.add(masker.text(`Warning: ${warning}`));
       const ended = new AbortController();
       // Everything read from Tencent passes here, so nothing real gets further.
       const tencent = async (call: unknown) => {
         const rules = await masker.rulesFor(call);
+        const { params } = (call ?? {}) as SearchCall;
+        // Outside the try, because these errors name only stand-ins.
+        const real = params
+          ? { ...(call as SearchCall), params: rules.reveal(params) }
+          : call;
         try {
-          return rules.mask(await callTencent(call, options, ended.signal));
+          return rules.mask(await callTencent(real, options, ended.signal));
         } catch (error) {
           // Tencent can echo the query in an error.
-          if (error instanceof Error) error.message = rules.text(error.message);
+          if (error instanceof Error)
+            error.message = rules.error(error.message);
           throw error;
         }
       };

@@ -4,6 +4,7 @@ import { link, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parseJson } from "./guard.ts";
 import { readServices } from "./services.ts";
+import { hider, putBack, type Seen, STAND_IN } from "./stand-ins.ts";
 
 const REMOVED = "[removed]";
 
@@ -73,7 +74,7 @@ const IDENTIFIER = new RegExp(
   "giu",
 );
 
-const STAND_IN = /^(?:phone|nik|imsi|iccid|email|masked)_[a-p]{16}$/;
+const IS_STAND_IN = new RegExp(`^${STAND_IN.source}$`);
 
 /** One way of writing each identifier, so that it always gets one stand-in. */
 function normalize(type: string, found: string) {
@@ -201,8 +202,12 @@ async function readRules(folder: string, call: unknown): Promise<Rules> {
   };
 }
 
-function maskWith(secret: string, rules: Rules) {
-  const standIn = (type: string, real: string) => {
+function maskWith(secret: string, rules: Rules, seen: Seen) {
+  let hide = (text: string) => text;
+  let revealed = "";
+
+  /** `written` is the real value as it was found, before normalizing. */
+  const standIn = (type: string, real: string, written = real) => {
     const hash = createHmac("sha256", secret).update(`${type}:${real}`);
     // Only letters, so that a stand-in never looks like a number itself.
     const letters = hash
@@ -211,7 +216,11 @@ function maskWith(secret: string, rules: Rules) {
       .replace(/./g, (digit) =>
         String.fromCharCode(97 + Number.parseInt(digit, 16)),
       );
-    return `${type}_${letters}`;
+    const name = `${type}_${letters}`;
+    const writings = seen.get(name);
+    if (writings) writings.add(written);
+    else seen.set(name, new Set([real, written]));
+    return name;
   };
 
   const identifiers = (text: string) =>
@@ -220,13 +229,13 @@ function maskWith(secret: string, rules: Rules) {
       if (groups.intact) return found;
       const name = Object.keys(groups).find((group) => groups[group]) ?? "";
       const type = name === "numeric" ? "email" : name;
-      return standIn(type, normalize(type, found));
+      return standIn(type, normalize(type, found), found);
     });
 
   /** The whole value of an extra field. A phone number stays recognisable. */
   const wholeValue = (value: string) => {
     const masked = identifiers(value.trim());
-    return STAND_IN.test(masked) ? masked : standIn("masked", value.trim());
+    return IS_STAND_IN.test(masked) ? masked : standIn("masked", value.trim());
   };
 
   const renamed = new Map<string, boolean>();
@@ -248,7 +257,9 @@ function maskWith(secret: string, rules: Rules) {
       return "intact";
   }
 
-  function text(input: string): string {
+  const text = (input: string) => hide(maskText(input));
+
+  function maskText(input: string): string {
     const whole = removeKnownSecrets(input);
     let output = "";
     let done = 0;
@@ -313,9 +324,9 @@ function maskWith(secret: string, rules: Rules) {
       return text(value);
     }
     if (typeof value === "number") {
-      const masked = Number.isInteger(value)
-        ? identifiers(String(value))
-        : String(value);
+      const masked = hide(
+        Number.isInteger(value) ? identifiers(String(value)) : String(value),
+      );
       return masked === String(value) ? value : masked;
     }
     if (Array.isArray(value)) {
@@ -345,7 +356,31 @@ function maskWith(secret: string, rules: Rules) {
     );
   }
 
-  return { text, mask: (response: unknown) => mask(response) };
+  /**
+   * The params with real values in place of stand-ins. From then on, those
+   * values are hidden wherever they turn up, also where no pattern or field name
+   * would find them.
+   */
+  function reveal(params: unknown) {
+    const { params: sent, used } = putBack(params, seen);
+    // Masking can change part of a value before it is looked for.
+    for (const [value, name] of [...used]) used.set(maskText(value), name);
+    hide = hider(used);
+    revealed = [...used.keys()].join("\n").toLowerCase();
+    return sent;
+  }
+
+  /** An error can also repeat a real value in part. */
+  const error = (message: string) =>
+    text(message).replace(
+      new RegExp(`${STAND_IN.source}|[\\p{L}\\p{N}]{3,}`, "gu"),
+      (word) =>
+        !IS_STAND_IN.test(word) && revealed.includes(word.toLowerCase())
+          ? REMOVED
+          : word,
+    );
+
+  return { text, mask: (response: unknown) => mask(response), reveal, error };
 }
 
 // ---- The secret behind the stand-ins ----
@@ -386,15 +421,15 @@ async function readSecret(folder: string) {
   return read();
 }
 
-export async function loadMasker(folder: string) {
+export async function loadMasker(folder: string, seen: Seen) {
   const secret = await readSecret(folder);
   return {
-    text: maskWith(secret, { masked: [], traceIds: [], sql: "" }).text,
+    text: maskWith(secret, { masked: [], traceIds: [], sql: "" }, seen).text,
     /** Refuses a call whose SQL could get around masking. */
     async rulesFor(call: unknown) {
       const rules = await readRules(folder, call);
       refuseSql(rules);
-      return maskWith(secret, rules);
+      return maskWith(secret, rules, seen);
     },
   };
 }
