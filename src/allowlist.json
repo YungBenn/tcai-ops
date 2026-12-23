@@ -1,0 +1,168 @@
+{
+  "cls.SearchLog": {
+    "version": "2020-10-16",
+    "params": {
+      "type": "object",
+      "properties": {
+        "From": {
+          "type": "integer"
+        },
+        "To": {
+          "type": "integer"
+        },
+        "QueryString": {
+          "type": "string"
+        },
+        "QuerySyntax": {
+          "type": "integer"
+        },
+        "TopicId": {
+          "type": "string"
+        },
+        "Topics": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "TopicId": {
+                "type": "string"
+              },
+              "Context": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "Sort": {
+          "type": "string"
+        },
+        "Limit": {
+          "type": "integer"
+        },
+        "Offset": {
+          "type": "integer"
+        },
+        "Context": {
+          "type": "string"
+        },
+        "SamplingRate": {
+          "type": "number"
+        },
+        "UseNewAnalysis": {
+          "type": "boolean"
+        },
+        "HighLight": {
+          "type": "boolean"
+        }
+      },
+      "required": ["From", "To"],
+      "additionalProperties": false
+    }
+  },
+  "cls.DescribeLogContext": {
+    "version": "2020-10-16",
+    "params": {
+      "type": "object",
+      "properties": {
+        "TopicId": {
+          "type": "string"
+        },
+        "BTime": {
+          "type": "string"
+        },
+        "PkgId": {
+          "type": "string"
+        },
+        "PkgLogId": {
+          "type": "integer"
+        },
+        "PrevLogs": {
+          "type": "integer"
+        },
+        "NextLogs": {
+          "type": "integer"
+        },
+        "Query": {
+          "type": "string"
+        },
+        "From": {
+          "type": "integer"
+        },
+        "To": {
+          "type": "integer"
+        }
+      },
+      "required": ["TopicId", "BTime", "PkgId", "PkgLogId"],
+      "additionalProperties": false
+    }
+  },
+  "cls.DescribeLogHistogram": {
+    "version": "2020-10-16",
+    "params": {
+      "type": "object",
+      "properties": {
+        "From": {
+          "type": "integer"
+        },
+        "To": {
+          "type": "integer"
+        },
+        "Query": {
+          "type": "string"
+        },
+        "TopicId": {
+          "type": "string"
+        },
+        "Interval": {
+          "type": "integer"
+        },
+        "SyntaxRule": {
+          "type": "integer"
+        }
+      },
+      "required": ["From", "To", "Query"],
+      "additionalProperties": false
+    }
+  },
+  "cls.DescribeTopics": {
+    "version": "2020-10-16",
+    "params": {
+      "type": "object",
+      "properties": {
+        "Filters": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "Key": {
+                "type": "string"
+              },
+              "Values": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": ["Key", "Values"],
+            "additionalProperties": false
+          }
+        },
+        "Offset": {
+          "type": "integer"
+        },
+        "Limit": {
+          "type": "integer"
+        },
+        "PreciseSearch": {
+          "type": "integer"
+        },
+        "BizType": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

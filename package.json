@@ -1,0 +1,24 @@
+{
+  "name": "tcai-ops",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsc && biome check --error-on-warnings . && bun test"
+  },
+  "overrides": {
+    "uuid": "^11.1.1"
+  },
+  "dependencies": {
+    "@jitl/quickjs-singlefile-mjs-release-sync": "0.32.0",
+    "@modelcontextprotocol/server": "2.6.0",
+    "quickjs-emscripten-core": "0.32.0",
+    "tencentcloud-sdk-nodejs-common": "4.1.220",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.12",
+    "@modelcontextprotocol/client": "2.6.0",
+    "@types/bun": "1.5.0",
+    "typescript": "7.1.2"
+  }
+}

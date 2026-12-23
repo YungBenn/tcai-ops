@@ -1,0 +1,2 @@
+# Empty on purpose. Passed with --config so Bun ignores the bunfig.toml of the
+# folder it starts in, which could run code.
