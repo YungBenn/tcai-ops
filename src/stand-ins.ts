@@ -141,7 +141,7 @@ export function putBack(params: unknown, seen: Seen) {
         .map((value) => `'${value}'`)
         .join(", ");
       if (/(?:!=|<>)\s*$/.test(output)) {
-        output = output.replace(/(?:!=|<>)\s*$/, () => ` NOT IN (${list})`);
+        output = output.replace(/\s*(?:!=|<>)\s*$/, () => ` NOT IN (${list})`);
       } else if (/(?<![<>=])=\s*$/.test(output)) {
         output = output.replace(/\s*=\s*$/, () => ` IN (${list})`);
       } else if (
