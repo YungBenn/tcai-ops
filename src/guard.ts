@@ -1,4 +1,4 @@
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { CommonClient } from "tencentcloud-sdk-nodejs-common";
 import { z } from "zod";
 import allowlistJson from "./allowlist.json";
@@ -11,6 +11,12 @@ export type Options = {
 };
 
 export const ACCOUNTS = ["dt", "api"] as const;
+
+const MAX_RUNNING = 10;
+const RETRY_DELAYS = [300, 600, 1200];
+// A call that hangs is stopped, and not retried, to stay within a script's 60 seconds.
+const TIMEOUT_SECONDS = 40;
+const RETRY_WITHIN = 10_000;
 
 const allowlist = new Map(
   Object.entries(allowlistJson).map(([action, { version, params }]) => [
@@ -40,6 +46,9 @@ const Keys = z.partialRecord(z.enum(ACCOUNTS), Key);
 export type Key = z.infer<typeof Key>;
 export type Keys = z.infer<typeof Keys>;
 
+/** An account couldn't be read. The script did nothing wrong, so it goes on. */
+export class CallFailed extends Error {}
+
 export function check<T>(
   schema: z.ZodType<T>,
   value: unknown,
@@ -66,11 +75,66 @@ export async function readKeys(folder: string): Promise<Keys> {
 async function readKey(folder: string, account: (typeof ACCOUNTS)[number]) {
   const key = (await readKeys(folder))[account];
   if (!key) {
-    throw new Error(
-      `No key is saved for ${account} in ${join(folder, "keys.json")}`,
+    throw new CallFailed(
+      `No key is saved for ${account}. ${refreshKey(account)}`,
     );
   }
   return key;
+}
+
+const refreshKey = (account: string) =>
+  `Copy a fresh key from CloudShell, then run this in your own terminal: bun run --cwd "${resolve(import.meta.dir, "..")}" save-key ${account}`;
+
+/** What an error code says about the key or the clock, if anything. */
+export function keyProblem(code = ""): "clock" | "key" | undefined {
+  if (code === "AuthFailure.SignatureExpire") return "clock";
+  // The key is fine, but its user lacks a permission.
+  if (code === "AuthFailure.UnauthorizedOperation") return undefined;
+  return /^AuthFailure|AccessKey/.test(code) ? "key" : undefined;
+}
+
+type TencentError = { code?: string; httpCode?: number; message: string };
+
+function canRetry({ code, httpCode }: TencentError) {
+  if (code) {
+    return /^(RequestLimitExceeded(\..+)?|LimitExceeded\.LogSearch|FailedOperation\.ReadQpsLimit)$/.test(
+      code,
+    );
+  }
+  // Without either code, no answer arrived at all.
+  return !httpCode || [429, 502, 503, 504].includes(httpCode);
+}
+
+async function withRetries<T>(send: () => Promise<T>): Promise<T> {
+  const start = Date.now();
+  for (const delay of RETRY_DELAYS) {
+    try {
+      return await send();
+    } catch (error) {
+      const late = Date.now() - start > RETRY_WITHIN;
+      if (late || !canRetry(error as TencentError)) throw error;
+      // The random part keeps parallel calls from retrying together.
+      await Bun.sleep(delay * (1 + Math.random() / 2));
+    }
+  }
+  return send();
+}
+
+let running = 0;
+const waiting: (() => void)[] = [];
+
+/** Runs at most MAX_RUNNING calls at once, over all scripts together. */
+async function whenFree<T>(run: () => Promise<T>): Promise<T> {
+  if (running < MAX_RUNNING) running += 1;
+  else await new Promise<void>((resolve) => waiting.push(resolve));
+  try {
+    return await run();
+  } finally {
+    // The next call takes over this place, so the count stays the same.
+    const next = waiting.shift();
+    if (next) next();
+    else running -= 1;
+  }
 }
 
 export function tencentClient(
@@ -83,9 +147,12 @@ export function tencentClient(
     credential,
     region: "ap-jakarta",
     // The fake API acts as an HTTP proxy, so tests see the real host name.
-    profile: fakeApi
-      ? { httpProfile: { protocol: "http://", proxy: fakeApi } }
-      : {},
+    profile: {
+      httpProfile: {
+        reqTimeout: TIMEOUT_SECONDS,
+        ...(fakeApi && { protocol: "http://", proxy: fakeApi }),
+      },
+    },
   });
 }
 
@@ -114,18 +181,28 @@ export async function callTencent(
   );
 
   const [product, action] = call.action.split(".") as [string, string];
-  const client = tencentClient(
-    product,
-    allowed.version,
-    await readKey(folder, account),
-    fakeApi,
-  );
-  try {
-    return await client.request(action, params);
-  } catch (error) {
-    const { code, message } = error as { code?: string; message: string };
-    throw new Error(
-      `${call.action} on ${account} failed: ${code ? `${code}: ` : ""}${message}`,
-    );
-  }
+  return whenFree(async () => {
+    const key = await readKey(folder, account);
+    const client = tencentClient(product, allowed.version, key, fakeApi);
+    try {
+      return await withRetries(() => client.request(action, params));
+    } catch (error) {
+      const { code, httpCode, message } = error as TencentError;
+      // Only the code is shown for a key, because the message may repeat it.
+      switch (keyProblem(code)) {
+        case "clock":
+          throw new CallFailed(
+            `Tencent refused the request for ${account} because this computer's clock is wrong (${code}). Correct the clock and try again.`,
+          );
+        case "key":
+          throw new CallFailed(
+            `The key for ${account} is invalid or has expired (${code}). ${refreshKey(account)}`,
+          );
+      }
+      const reason = code ?? (httpCode && `HTTP ${httpCode}`);
+      throw new CallFailed(
+        `${call.action} on ${account} failed: ${[reason, message].filter(Boolean).join(": ")}`,
+      );
+    }
+  });
 }

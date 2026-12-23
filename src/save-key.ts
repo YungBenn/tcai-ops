@@ -8,6 +8,7 @@ import {
   ACCOUNTS,
   type Key,
   type Keys,
+  keyProblem,
   type Options,
   readKeys,
   tencentClient,
@@ -118,12 +119,13 @@ async function fetchAccountId(key: Key, { fakeApi }: Options) {
   } catch (error) {
     // Only the code is shown, because Tencent's message may repeat the key.
     const { code, message } = error as { code?: string; message: string };
-    if (code === "AuthFailure.SignatureExpire") {
+    const problem = keyProblem(code);
+    if (problem === "clock") {
       throw new Error(
         `Tencent refused the request because this computer's clock is wrong (${code}). Correct the clock and try again. Nothing was saved.`,
       );
     }
-    if (code && /^AuthFailure|AccessKey/.test(code)) {
+    if (problem === "key") {
       throw new Error(
         `Tencent rejected this key: it is invalid or has expired (${code}). Copy a fresh key from CloudShell. Nothing was saved.`,
       );

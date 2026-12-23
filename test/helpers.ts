@@ -75,7 +75,10 @@ export function useServer() {
           body: await request.text(),
         };
         received.push(call);
-        return Response.json({ Response: await answer(call) });
+        const answered = await answer(call);
+        return answered instanceof Response
+          ? answered
+          : Response.json({ Response: answered });
       },
     });
     client = await connect("test/server.ts", [folder, api.url.href]);

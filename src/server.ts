@@ -3,7 +3,13 @@ import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { z } from "zod";
 import { formatAnswer } from "./answer.ts";
 import { checkSampling, moreMatch, queryCls } from "./cls.ts";
-import { ACCOUNTS, ACTIONS, callTencent, type Options } from "./guard.ts";
+import {
+  ACCOUNTS,
+  ACTIONS,
+  CallFailed,
+  callTencent,
+  type Options,
+} from "./guard.ts";
 import { runScript } from "./sandbox.ts";
 
 const DESCRIPTION = `Run a JavaScript script that reads from Tencent Cloud, and get back only what it returns.
@@ -22,11 +28,12 @@ Available to the script:
     traceIds: return only logs with one of these trace IDs (nulls are ignored). To match errors, get the gateway rows first, then search the service with their trace IDs.
     To read the lines around a row: tencent({ action: "cls.DescribeLogContext", account: row.account, params: row.context })
   await tencent({ action, params, account })
-    Calls one read-only Tencent API action and resolves to its response. Throws if the call is refused or fails.
+    Calls one read-only Tencent API action and resolves to its response. Throws if the call is refused.
     action: ${ACTIONS.join(", ")}
     params: the parameters of that action, as in Tencent's API documentation
     account: ${ACCOUNTS.join(" or ")} (required)
-Use Promise.all to run several calls in parallel.
+If an account can't be read, cls resolves to [] and tencent resolves to null, and a warning on top of the answer says why. The script goes on, so the other account's rows still come back.
+Use Promise.all to run several calls in parallel. At most 10 run at once.
 Nothing else is available: no files, network, environment variables, imports or timers.
 
 Example:
@@ -55,10 +62,20 @@ export async function serve(options: Options) {
       const warnings = new Set<string>();
       const warn = (warning: string) => warnings.add(`Warning: ${warning}`);
       const tencent = (call: unknown) => callTencent(call, options);
+      const orElse = async <T>(instead: T, call: Promise<T>) => {
+        try {
+          return await call;
+        } catch (error) {
+          if (!(error instanceof CallFailed)) throw error;
+          warn(`The result is incomplete. ${error.message}`);
+          return instead;
+        }
+      };
       const { text, isError } = await runScript(script, {
         // A search made directly has to be as honest as one made by cls.
         tencent: async (call) => {
-          const response = await tencent(call);
+          const response = await orElse(null, tencent(call));
+          if (response === null) return null;
           const { action, account, params } = call as SearchCall;
           if (action === "cls.SearchLog") {
             const topic = params?.TopicId;
@@ -71,7 +88,7 @@ export async function serve(options: Options) {
           }
           return response;
         },
-        cls: (call) => queryCls(call, options, tencent, warn),
+        cls: (call) => orElse([], queryCls(call, options, tencent, warn)),
       });
       const body = formatAnswer(text, warn);
       const answer = [...warnings, body].join("\n");
