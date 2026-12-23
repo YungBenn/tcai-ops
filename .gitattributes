@@ -1,0 +1,2 @@
+# Also on Windows, or the lint step fails on every file.
+* text=auto eol=lf

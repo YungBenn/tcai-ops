@@ -6,6 +6,7 @@ import { Writable } from "node:stream";
 import { z } from "zod";
 import {
   ACCOUNTS,
+  commandLine,
   type Key,
   type Keys,
   keyProblem,
@@ -24,7 +25,7 @@ export async function saveKey(args: string[], options: Options) {
     const account = ACCOUNTS.find((name) => name === args[0]);
     if (!account || args.length !== 1) {
       throw new Error(
-        `Usage: bun run save-key <${ACCOUNTS.join("|")}>\nThe key itself is asked for at a hidden prompt. Never pass it as an argument.`,
+        `Usage: ${commandLine(`save-key <${ACCOUNTS.join("|")}>`)}\nThe key itself is asked for at a hidden prompt. Never pass it as an argument.`,
       );
     }
     if (!process.stdin.isTTY || !process.stdout.isTTY) {
@@ -183,7 +184,8 @@ async function writeKeys(folder: string, keys: Keys) {
   }
 }
 
-if (import.meta.main) {
+// In the executable, import.meta.main is true in every file.
+if (import.meta.main && !Bun.isStandaloneExecutable) {
   await saveKey(process.argv.slice(2), {
     folder: join(homedir(), ".config", "tcai-ops"),
   });

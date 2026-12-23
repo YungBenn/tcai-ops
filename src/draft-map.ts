@@ -7,6 +7,7 @@ import {
   ACCOUNTS,
   CallFailed,
   callTencent,
+  commandLine,
   type Options,
   readKeys,
 } from "./guard.ts";
@@ -108,7 +109,9 @@ async function writeDraft(options: Options) {
 
   const keys = await readKeys(folder);
   if (!ACCOUNTS.some((account) => keys[account])) {
-    throw new Error("No key is saved. First run: bun run save-key <dt|api>");
+    throw new Error(
+      `No key is saved. First run: ${commandLine("save-key <dt|api>")}`,
+    );
   }
 
   // The params hold no customer data, so they are recorded as they are.
@@ -188,6 +191,7 @@ export async function draftMap(options: Options) {
   }
 }
 
-if (import.meta.main) {
+// In the executable, import.meta.main is true in every file.
+if (import.meta.main && !Bun.isStandaloneExecutable) {
   await draftMap({ folder: join(homedir(), ".config", "tcai-ops") });
 }

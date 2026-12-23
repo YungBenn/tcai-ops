@@ -95,8 +95,16 @@ async function readKey(folder: string, account: (typeof ACCOUNTS)[number]) {
   return key;
 }
 
+/** How the user runs one of the commands, from source or as the executable. */
+export function commandLine(command: string, from = "") {
+  if (!Bun.isStandaloneExecutable) return `bun run ${from}${command}`;
+  // PowerShell needs the & to run a quoted path.
+  const call = process.platform === "win32" ? "& " : "";
+  return `${call}"${process.execPath}" ${command}`;
+}
+
 const refreshKey = (account: string) =>
-  `Copy a fresh key from CloudShell, then run this in your own terminal: bun run --cwd "${resolve(import.meta.dir, "..")}" save-key ${account}`;
+  `Copy a fresh key from CloudShell, then run this in your own terminal: ${commandLine(`save-key ${account}`, `--cwd "${resolve(import.meta.dir, "..")}" `)}`;
 
 /** What an error code says about the key or the clock, if anything. */
 export function keyProblem(code = ""): "clock" | "key" | undefined {
