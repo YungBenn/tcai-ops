@@ -6,13 +6,13 @@
 
 - 06: Replace customer identifiers and remove secrets
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Spec:** `../spec.md`
 
-- [ ] A stand-in works in a `cls` query, in the SQL part of a query, and in `tencent` parameters
-- [ ] A phone stand-in finds the customer whichever prefix the service uses, in both the search part and SQL comparisons
-- [ ] Quotes and special characters in the real value can't break or change the query
-- [ ] The real value never appears in the answer, a warning or an error
-- [ ] A stand-in from an earlier session gives an error saying to rerun the query that showed it, not an empty result
-- [ ] The table from stand-in to real value is never written to disk
+- [x] A stand-in works in a `cls` query, in the SQL part of a query, and in `tencent` parameters
+- [x] A phone stand-in finds the customer whichever prefix the service uses, in both the search part and SQL comparisons
+- [x] Quotes and special characters in the real value can't break or change the query
+- [x] The real value never appears in the answer, a warning or an error
+- [x] A stand-in from an earlier session gives an error saying to rerun the query that showed it, not an empty result
+- [x] The table from stand-in to real value is never written to disk
