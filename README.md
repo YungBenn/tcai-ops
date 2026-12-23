@@ -1,0 +1,68 @@
+# TCAI Ops
+
+A read-only MCP server that lets Claude Code investigate production incidents across several Tencent Cloud accounts.
+
+Claude writes a short script, TCAI Ops runs it in a sandbox, and only the answer comes back. One script can read the gateway logs in one account and the application logs in another, and match them by trace ID.
+
+**Status:** the first version covers logs (CLS) in two accounts, `dt` and `api`. Its tests run against a fake Tencent API. It has also read real logs on macOS, but matching by trace ID is not yet tested on real logs, and nothing has run on Windows.
+
+## What it does
+
+- **Reads only.** Only actions on a reviewed allowlist reach Tencent, and no setting turns writes on.
+- **Hides customer data.** Phone numbers, NIK, IMSI, ICCID and email become stand-ins such as `phone_...`. The same customer has the same stand-in in every account, and Claude can search by it.
+- **Removes secrets** such as passwords, tokens and keys.
+- **Says when a result is incomplete**, for example when a key has expired or only part of the logs was read.
+- **Records every API call** locally for 30 days, without the returned data.
+
+Masking works by patterns and field names, so it has [known gaps](docs/setup-windows.md#known-gaps). Read them before using real logs.
+
+## Set up
+
+On the Windows work laptop, follow [docs/setup-windows.md](docs/setup-windows.md). It covers installing, saving keys, stopping Claude from reading them, and the first live test.
+
+## Use
+
+Ask Claude Code in plain language:
+
+> Which gateway 5xx in the last 30 minutes match which errors in order-service?
+
+Claude then sends a script like this to the `execute` tool:
+
+```js
+const gateway = await cls({ service: "gateway", query: "status:>=500" });
+const errors = await cls({
+  service: "order-service",
+  query: "level:ERROR",
+  traceIds: gateway.map((row) => row.traceId),
+});
+return errors;
+```
+
+Service names come from your service map.
+
+## Commands
+
+| Command                           | What it does                                                                     |
+| --------------------------------- | -------------------------------------------------------------------------------- |
+| `bun run save-key <dt\|api>`      | Saves a CloudShell key at a hidden prompt. Run it yourself, in your own terminal |
+| `bun run draft-map`               | Drafts the service map from the log topics in each account                       |
+| `bun run check`                   | Runs the typecheck, lint and tests                                               |
+| `bun run allowlist <spec folder>` | Regenerates the allowlist. See [docs/allowlist.md](docs/allowlist.md)            |
+| `bun run build-exe`               | Builds one executable, for a laptop without Bun                                  |
+
+Keys, the service map and call records are kept in `~/.config/tcai-ops`, outside this repo. Never commit them.
+
+## Develop
+
+Needs [Bun](https://bun.sh).
+
+```sh
+bun install
+bun run check
+```
+
+Tests start the real server and call `execute` against a fake Tencent API, so they need no keys.
+
+- [GLOSSARY.md](GLOSSARY.md): the terms used here
+- [docs/adr](docs/adr): why it is built this way
+- [docs/human-actions.md](docs/human-actions.md): steps still to do by hand
