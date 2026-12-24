@@ -48,6 +48,8 @@ Service names come from your service map. A script can also use:
 | `around()`   | The lines just before and after a row                 |
 | `tencent()`  | Tencent's own response to one of the allowed actions  |
 
+The server also gives Claude a short guide for incidents: find the start time, group the errors, follow one request, then read the lines around it.
+
 `cls` can group equal errors with `group: true`, and return more fields with `fields: ["status"]`.
 
 ## Commands

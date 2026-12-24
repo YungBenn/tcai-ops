@@ -62,6 +62,16 @@ test("the tool description names every function", async () => {
   }
 });
 
+test("the server tells Claude how to investigate, within Claude Code's limit", () => {
+  const instructions = client.getInstructions() ?? "";
+  for (const name of ["services()", "trend()", "group: true", "trace()"]) {
+    expect(instructions).toContain(name);
+  }
+  expect(instructions).toContain("around(");
+  // Older versions of Claude Code cut a longer one without a word.
+  expect(instructions.length).toBeLessThanOrEqual(2048);
+});
+
 test("services lists the names and fields, but no topic IDs", async () => {
   const { value, warnings } = await run("return services()");
   expect(value).toHaveLength(3);
