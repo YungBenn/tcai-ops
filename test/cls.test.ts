@@ -315,7 +315,10 @@ test("many trace IDs are searched in batches, newest rows first", async () => {
     const traceIds = Array.from({ length: 250 }, (_, i) => "id" + i);
     return (await cls({ service: "order-service", traceIds, limit: 2 })).map((r) => r.message);`);
   expect(messages).toEqual(["batch 3", "batch 2"]);
-  const queries = sent().map((body) => body.QueryString);
+  // They are sent at the same time, so they can arrive in any order.
+  const queries = sent()
+    .map((body) => body.QueryString)
+    .sort();
   expect(queries).toHaveLength(3);
   expect(queries[2]).toStartWith(`trace_id:"id200" OR `);
 });
