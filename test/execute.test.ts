@@ -36,6 +36,8 @@ test("a client sees one tool that explains what a script can use", async () => {
   ]) {
     expect(tools[0]?.description).toContain(text);
   }
+  // Claude Code cuts a longer one without a word.
+  expect(tools[0]?.description?.length).toBeLessThanOrEqual(4096);
 });
 
 test("a script gets the answer to an allowlisted call", async () => {
@@ -49,8 +51,25 @@ test("a script gets the answer to an allowlisted call", async () => {
     From: 1,
     To: 2,
     QueryString: "level:ERROR",
+    QuerySyntax: 1,
   });
 });
+
+test.each([
+  ["SearchLog", "QueryString", "QuerySyntax"],
+  ["DescribeLogHistogram", "Query", "SyntaxRule"],
+])(
+  "%s uses CQL unless the script asks for Lucene",
+  async (action, query, syntax) => {
+    for (const more of ["", `, ${syntax}: 0`]) {
+      await execute(`return tencent({ action: "cls.${action}", account: "dt",
+      params: { From: 1, To: 2, ${query}: "a:b"${more} } })`);
+    }
+    expect(received.map(({ body }) => JSON.parse(body)[syntax])).toEqual([
+      1, 0,
+    ]);
+  },
+);
 
 test("several calls run in parallel", async () => {
   const bothArrived = Promise.withResolvers<void>();

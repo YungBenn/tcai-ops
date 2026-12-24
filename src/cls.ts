@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { check, type Options } from "./guard.ts";
+import { CallFailed, check, type Options } from "./guard.ts";
 import { clock, WIB } from "./records.ts";
 import { readServices, serviceMapPath } from "./services.ts";
 
@@ -10,6 +10,8 @@ const TRACE_ID_BATCH = 100; // Trace IDs per query, if they fit in QUERY_BYTES.
 // CLS refuses a query over 12 KB. Real values count, not the stand-ins for them:
 // a phone number is sent in each way of writing it.
 const QUERY_BYTES = 12_000;
+// A service often logs a request some time before or after the gateway does.
+const TRACE_MARGIN = 5 * 60_000;
 const UNITS = { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 };
 
 const Time = z.string().transform((text, context) => {
@@ -58,7 +60,10 @@ type Log = {
   Time: number;
   PkgId: string;
   PkgLogId: string;
-  LogJson: string;
+  /** Empty when Tencent couldn't index the log. */
+  LogJson?: string | null;
+  /** Only filled when Tencent couldn't index the log. */
+  RawLog?: string | null;
 };
 type Found = {
   Results?: Log[];
@@ -97,6 +102,29 @@ export function checkSql(
   }
 }
 
+/** The fields of a log, or none when it isn't a JSON object. */
+function readLog(text: string): Record<string, unknown> {
+  try {
+    const log = JSON.parse(text);
+    return log && typeof log === "object" && !Array.isArray(log) ? log : {};
+  } catch {
+    // The parser's own message would quote the log, so it is dropped.
+    return {};
+  }
+}
+
+/** The fields that a search names, such as level in level:ERROR. */
+const searchedFields = (query: string) => [
+  ...new Set(
+    Array.from(
+      query
+        .replace(/"(\\.|[^"\\])*"|'(\\.|[^'\\])*'/g, '""')
+        .matchAll(/([\p{L}_][\p{L}\p{N}_.-]*)\s*:/gu),
+      ([, name]) => name as string,
+    ),
+  ),
+];
+
 /** A field of a log, also a nested one such as "ctx.trace". */
 function readField(log: Record<string, unknown>, field: string): unknown {
   if (Object.hasOwn(log, field)) return log[field];
@@ -114,6 +142,8 @@ export const moreMatch = (what: string, rows: number) =>
 export async function queryCls(
   input: unknown,
   { folder }: Options,
+  /** When the script started, so that "30m" means the same in all its searches. */
+  now: number,
   tencent: (call: unknown) => Promise<unknown>,
   /** The query with real values in place of stand-ins. */
   asSent: (query: string) => string,
@@ -124,11 +154,11 @@ export async function queryCls(
   if (since && (call.from !== undefined || call.to !== undefined)) {
     throw new Error("Give either since, or from and to");
   }
-  const to = call.to ?? Date.now();
+  let to = call.to ?? now;
   const length = since
     ? Number(since.slice(0, -1)) * UNITS[since.slice(-1) as keyof typeof UNITS]
     : 30 * UNITS.m;
-  const from = call.from ?? to - length;
+  let from = call.from ?? to - length;
   if (from >= to) throw new Error("The start time must be before the end time");
 
   const service = await readService(folder, name);
@@ -176,18 +206,21 @@ export async function queryCls(
       bytes += more;
     }
     queries = batches.map((batch) => combine(batch.join(" OR ")));
+    from -= TRACE_MARGIN;
+    to = Math.max(to, Math.min(to + TRACE_MARGIN, now));
   }
 
   const labels = { account, service: name };
   const toRow = (log: Log) => {
-    const values = JSON.parse(log.LogJson);
+    const whole = log.LogJson || log.RawLog || "";
+    const values = readLog(whole);
     return {
       ...labels,
       time: `${clock(log.Time, WIB)}+07:00`,
       traceId: readField(values, fields.traceId) || null,
       level: readField(values, fields.level) ?? null,
       // The whole log, so that evidence is never blank.
-      message: readField(values, fields.message) ?? log.LogJson,
+      message: readField(values, fields.message) ?? whole,
       // The params of cls.DescribeLogContext, which reads BTime as UTC+8.
       context: {
         TopicId: topicId,
@@ -199,6 +232,7 @@ export async function queryCls(
   };
 
   const rows: ReturnType<typeof toRow>[] = [];
+  const failures = new Set<string>();
   let unread = false;
   for (const QueryString of queries) {
     const params = {
@@ -213,11 +247,19 @@ export async function queryCls(
     let Context: string | undefined;
     let read = 0;
     do {
-      const found = (await tencent({
-        action: "cls.SearchLog",
-        account,
-        params: Context ? { ...params, Context } : params,
-      })) as Found;
+      let found: Found;
+      try {
+        found = (await tencent({
+          action: "cls.SearchLog",
+          account,
+          params: Context ? { ...params, Context } : params,
+        })) as Found;
+      } catch (error) {
+        if (!(error instanceof CallFailed)) throw error;
+        // What was read before is still evidence, so it is kept.
+        failures.add(error.message);
+        break;
+      }
       checkSql(found, query, name, warn);
       // Grouped rows from SQL come all at once.
       if (found.Analysis) {
@@ -241,6 +283,19 @@ export async function queryCls(
         unread = true;
       }
     } while (Context && read < limit);
+  }
+  for (const failure of failures) {
+    const kept = rows.length
+      ? ` The ${Math.min(rows.length, limit)} ${name} rows that were read are kept, but others are missing.`
+      : "";
+    warn(`The result is incomplete. ${failure}${kept}`);
+  }
+  const mapped = Object.values(fields).filter(Boolean);
+  const unmapped = searchedFields(query).filter((it) => !mapped.includes(it));
+  if (rows.length === 0 && failures.size === 0 && unmapped.length > 0) {
+    warn(
+      `No ${name} log matched, and the service map doesn't list the searched field ${unmapped.join(", ")}. Check the name before reading this as "no errors". Fields in the map: ${mapped.join(", ") || "none"}.`,
+    );
   }
   if (!fields.traceId) {
     warn(

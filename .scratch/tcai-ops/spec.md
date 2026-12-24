@@ -98,7 +98,7 @@ The first version proves one path end to end: find gateway errors in IT API, fin
 - `tencent`: takes an allowlisted action, its parameters and an account. The account is required.
 - Nothing else is available: no files, no network, no environment variables.
 - A script is stopped after 60 seconds, including time spent waiting, or at 256 MB of memory.
-- A call that fails at Tencent returns no data and adds a warning. A mistake in the script itself, such as a blocked action or unknown service, raises an error.
+- A call that fails at Tencent returns no data and adds a warning. `cls` makes several calls for a large search, and keeps the rows of the calls that worked. A mistake in the script itself, such as a blocked action or unknown service, raises an error.
 - Warnings are added by TCAI Ops outside the script, so a script can't hide them.
 
 ### Accounts and services
@@ -110,8 +110,9 @@ The first version proves one path end to end: find gateway errors in IT API, fin
 ### Log queries
 
 - Defaults: the last 30 minutes and 1,000 rows. CLS returns at most 1,000 raw rows per call and 10,000 per query, so a larger limit pages up to 10,000.
-- Queries use CQL, the syntax Tencent recommends.
-- To match requests, a script gets the gateway errors first, then searches the service only for those trace IDs.
+- Queries use CQL, the syntax Tencent recommends. This goes for `tencent` too, unless a script asks for Lucene.
+- A relative period counts back from the start of the script, so every search in it covers the same time.
+- To match requests, a script gets the gateway errors first, then searches the service only for those trace IDs. That search looks 5 minutes further on both sides, because a service can log a request earlier or later than the gateway.
 - At most 10 calls run at once. CLS allows 15 concurrent queries per topic. Rate-limit and network errors are retried a few times.
 
 ### Guard

@@ -16,34 +16,31 @@ import { deleteOldRecords } from "./records.ts";
 import { MEMORY_LIMIT_MB, runScript, TIME_LIMIT_SECONDS } from "./sandbox.ts";
 import { putBack, type Seen } from "./stand-ins.ts";
 
+// Claude Code cuts a tool description at 4,096 characters without a word, so a
+// test keeps it below that.
 const DESCRIPTION = `Run a JavaScript script that reads from Tencent Cloud, and get back only what it returns.
 
-The script is the body of an async function: use await, and return the answer as a JSON value. Filter and match inside the script so that the answer stays small.
-
-A returned list of objects comes back as a table: column names on the first line, values separated by |, nested objects as columns such as error.message. Other values come back as JSON. An answer is cut at about ${MAX_TOKENS.toLocaleString("en")} tokens, and a warning on top says what is missing.
+The script is the body of an async function: use await, and return the answer as a JSON value. Filter and match inside the script so that the answer stays small. A returned list of objects comes back as a table with | between values and nested objects as columns such as error.message; anything else as JSON. An answer is cut at about ${MAX_TOKENS.toLocaleString("en")} tokens. Warnings on top say what is missing.
 
 Available to the script:
   await cls({ service, query, since, from, to, limit, traceIds })
-    Searches the logs of one of our services and resolves to rows, newest first: { account, service, time, traceId, level, message, context }. Times are WIB.
+    Searches the logs of one of our services. Resolves to rows, newest first: { account, service, time, traceId, level, message, context }. Times are WIB.
     service: a name from the service map. An unknown name is refused with the list of known ones.
-    query: a CQL query, such as level:ERROR. Leave it out for every log. With SQL (query | select ...) the grouped rows are returned instead, each with account and service. If SQL returns a column with one of those names, that column keeps it, and the label becomes searched_account or searched_service. Give SQL its own LIMIT: without one, Tencent returns at most 100 rows.
-    since: a period up to now, such as "30m", "2h" or "7d". Or give from and/or to, such as "2026-12-23 14:00", read as WIB unless it names a time zone. Default: the last 30 minutes.
+    query: CQL, such as level:ERROR. Leave it out for every log. SQL (query | select ...) returns its grouped rows instead, with account and service (searched_account or searched_service if SQL returns a column of that name). Give SQL its own LIMIT, or Tencent returns at most 100 rows.
+    since: "30m", "2h" or "7d" before the script started. Or give from and/or to, such as "2026-12-23 14:00", in WIB unless it names a time zone. Default: the last 30 minutes.
     limit: most rows to return, default ${PAGE}, at most ${MAX_ROWS}.
-    traceIds: return only logs with one of these trace IDs (nulls are ignored). To match errors, get the gateway rows first, then search the service with their trace IDs.
-    To read the lines around a row: tencent({ action: "cls.DescribeLogContext", account: row.account, params: row.context })
+    traceIds: only logs with one of these trace IDs (nulls are ignored), looking 5 minutes further on both sides.
   await tencent({ action, params, account })
-    Calls one read-only Tencent API action and resolves to its response. Throws if the call is refused.
-    It is Tencent's own response, masked: rows have no account or service labels, and times are as Tencent writes them, not in WIB. Prefer cls for logs.
+    Calls one read-only Tencent API action. Resolves to Tencent's own response, masked: no account or service labels, and times not in WIB. Prefer cls for logs. Throws if the call is refused.
     action: ${ACTIONS.join(", ")}
-    params: the parameters of that action, as in Tencent's API documentation
+    params: as in Tencent's API documentation. Queries are CQL.
     account: ${ACCOUNTS.join(" or ")} (required)
-If an account can't be read, cls resolves to [] and tencent resolves to null, and a warning on top of the answer says why. The script goes on, so the other account's rows still come back.
-Customer data is masked before the script sees it. A customer identifier becomes a stand-in such as phone_..., nik_..., imsi_..., iccid_..., email_... or masked_..., and the same identifier has the same stand-in in every account, so match on stand-ins. Passwords, tokens and keys become [removed]. Any 15 or 16 digit number is masked, so an order ID may show as imsi_... or nik_....
-To follow a customer, use the stand-in in a query as if it were the real value: msisdn:phone_... or "phone_..." in the search part, where every way of writing a phone number is tried. In SQL, put it in single quotes after =, !=, IN ( or LIKE '%...%'; for a number field, use cast(field as varchar) = 'phone_...'. A stand-in from an earlier session is refused: rerun the query that showed it.
-SQL that names a masked or secret field is refused, even inside quotes. Use that word in the search part, before the first |.
-Use Promise.all to run several calls in parallel. At most ${MAX_RUNNING} run at once.
-Nothing else is available: no files, network, environment variables, imports or timers.
-A script is stopped after ${TIME_LIMIT_SECONDS} seconds, including waiting, or at ${MEMORY_LIMIT_MB} MB of memory.
+    The lines around a row: tencent({ action: "cls.DescribeLogContext", account: row.account, params: row.context })
+If an account can't be read, a warning says why and the script goes on: cls resolves to the rows it got before that, often [], and tencent resolves to null.
+Customer data is masked before the script sees it. An identifier becomes a stand-in such as phone_..., nik_..., imsi_..., iccid_..., email_... or masked_..., the same in every account, so match on stand-ins. Any 15 or 16 digit number is masked, also an order ID. Passwords, tokens and keys become [removed].
+To follow a customer, search for the stand-in as if it were the real value: msisdn:phone_... or "phone_...". In SQL, put it in single quotes after =, !=, IN ( or LIKE '%...%'; for a number field, use cast(field as varchar) = 'phone_...'. One from an earlier session is refused: rerun the query that showed it.
+SQL that names a masked or secret field is refused. Use that word before the first |.
+Use Promise.all for calls in parallel. At most ${MAX_RUNNING} run at once. There are no files, network, environment variables, imports or timers. A script is stopped after ${TIME_LIMIT_SECONDS} seconds, including waiting, or at ${MEMORY_LIMIT_MB} MB of memory.
 
 Example:
   const gateway = await cls({ service: "gateway", query: "status:>=500" });
@@ -55,6 +52,20 @@ type SearchCall = {
   account: string;
   params?: { TopicId?: string; QueryString?: string };
 };
+
+/** The parameter that sets the query syntax. Tencent's own default is Lucene. */
+const SYNTAX: Record<string, string> = {
+  "cls.SearchLog": "QuerySyntax",
+  "cls.DescribeLogHistogram": "SyntaxRule",
+};
+
+function withCql(call: unknown) {
+  const { action, params } = (call ?? {}) as Partial<SearchCall>;
+  const syntax = Object.hasOwn(SYNTAX, action ?? "") && SYNTAX[action ?? ""];
+  if (!syntax || typeof params !== "object" || Array.isArray(params))
+    return call;
+  return { ...(call as SearchCall), params: { [syntax]: 1, ...params } };
+}
 
 export async function serve(options: Options) {
   // Also here, so that they go even when no call is made. A failure mustn't stop
@@ -76,6 +87,7 @@ export async function serve(options: Options) {
     async ({ script }) => {
       // Collected outside the sandbox, so a script can't hide them.
       const warnings = new Set<string>();
+      const now = Date.now();
       const masker = await loadMasker(options.folder, seen);
       const warn = (warning: string) =>
         warnings.add(masker.text(`Warning: ${warning}`));
@@ -115,7 +127,8 @@ export async function serve(options: Options) {
           .QueryString;
       const functions = {
         // A search made directly has to be as honest as one made by cls.
-        tencent: async (call: unknown) => {
+        tencent: async (written: unknown) => {
+          const call = withCql(written);
           const response = await orElse(null, tencent(call));
           if (response === null) return null;
           const { action, account, params } = call as SearchCall;
@@ -131,7 +144,7 @@ export async function serve(options: Options) {
           return response;
         },
         cls: (call: unknown) =>
-          orElse([], queryCls(call, options, tencent, asSent, warn)),
+          orElse([], queryCls(call, options, now, tencent, asSent, warn)),
       };
       try {
         const { text, isError } = await runScript(
