@@ -131,7 +131,7 @@ The first version proves one path end to end: find gateway errors in IT API, fin
 
 ### Output
 
-- Rows are returned as a compact table, not repeated JSON keys.
+- Rows are returned as a compact table, not repeated JSON keys. From three rows on, a value that is the same in every row is written once, above the table.
 - An answer is capped at about 6,000 tokens. A shortened answer states how many rows are shown out of how many.
 
 ### Private data

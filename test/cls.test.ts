@@ -315,9 +315,25 @@ test("many trace IDs are searched in batches, newest rows first", async () => {
     const traceIds = Array.from({ length: 250 }, (_, i) => "id" + i);
     return (await cls({ service: "order-service", traceIds, limit: 2 })).map((r) => r.message);`);
   expect(messages).toEqual(["batch 3", "batch 2"]);
-  const queries = sent().map((body) => body.QueryString);
+  // They are sent at the same time, so they can arrive in any order.
+  const queries = sent()
+    .map((body) => body.QueryString)
+    .sort();
   expect(queries).toHaveLength(3);
   expect(queries[2]).toStartWith(`trace_id:"id200" OR `);
+});
+
+test("batches of trace IDs are searched at the same time", async () => {
+  const allArrived = Promise.withResolvers<void>();
+  answerWith(async () => {
+    if (received.length === 3) allArrived.resolve();
+    await allArrived.promise; // Never answers if the batches run one by one.
+    return found([]);
+  });
+  await rows(`
+    const traceIds = Array.from({ length: 250 }, (_, i) => "id" + i);
+    return cls({ service: "order-service", traceIds });`);
+  expect(received).toHaveLength(3);
 });
 
 test("batches of trace IDs stay under CLS's 12 KB as they are sent", async () => {
