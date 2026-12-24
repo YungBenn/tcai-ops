@@ -87,6 +87,7 @@ The first version proves one path end to end: find gateway errors in IT API, fin
 
 - TypeScript on Bun, run as a local stdio MCP server for one user. Bun is also the package manager and test runner, so Node and npm are not needed. No hosting, login or multi-user support.
 - An MCP server with a sandbox, not a CLI (ADR 0001).
+- The server gives Claude a short guide on how to investigate an incident, as MCP instructions. It works from any folder, unlike a skill in this repo.
 - One tool, `execute`. A `search` tool and API catalog wait until there are enough actions to need them.
 - Main parts: the MCP server, the sandbox, the guard, the masker, configuration, and a small command line for saving keys and drafting the service map.
 - Libraries: the official MCP TypeScript SDK v2, QuickJS compiled to WebAssembly for the sandbox, and only the common package of the Tencent SDK. Use the QuickJS variant that embeds its WebAssembly, because the default one fails inside a compiled Bun executable.
