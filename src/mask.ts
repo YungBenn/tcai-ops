@@ -26,12 +26,18 @@ const isSecret = (name: string) =>
       .toLowerCase(),
   );
 
+/** The last two names of a path. Splitting a long path would be slow. */
+function lastTwo(path: string) {
+  const last = path.lastIndexOf(".");
+  return last > 0 ? path.slice(path.lastIndexOf(".", last - 1) + 1) : path;
+}
+
 /**
  * Whether the path names a secret, as "password" does. The last two names count
  * together, because { api: { key } } holds an API key.
  */
 const isSecretPath = (name: string, path: string) =>
-  isSecret(name) || isSecret(path.split(".").slice(-2).join("."));
+  isSecret(name) || isSecret(lastTwo(path));
 
 /**
  * Secrets that are recognisable without a field name.
@@ -338,9 +344,14 @@ const TENCENT_FIELDS = new Set(
 const TRACE_NAME = /(?:trace|span)[-_.]?id$/i;
 const TRACE_VALUE = /^[\da-f-]{16,}$/i;
 
-/** Whether this is the field, or something inside it. */
-const isField = (path: string, field: string) =>
-  `.${path}.`.toLowerCase().includes(`.${field.toLowerCase()}.`);
+/** Tells whether a path is one of these fields, or something inside one. */
+function fieldFinder(fields: string[]) {
+  const wanted = fields.map((field) => `.${field.toLowerCase()}.`);
+  return (path: string) => {
+    const lower = `.${path.toLowerCase()}.`;
+    return wanted.some((field) => lower.includes(field));
+  };
+}
 
 const mentions = (name: string, before = "") =>
   new RegExp(
@@ -462,6 +473,7 @@ function maskWith(secret: string, rules: Rules, seen: Seen) {
     return IS_STAND_IN.test(masked) ? masked : standIn("masked", value.trim());
   };
 
+  const isMaskedField = fieldFinder(rules.masked);
   const renamed = new Map<string, boolean>();
   const isOriginal = (name: string) => {
     let known = renamed.get(name);
@@ -479,9 +491,7 @@ function maskWith(secret: string, rules: Rules, seen: Seen) {
     types: string[] = [],
   ): Kind {
     if (isSecretPath(name, path)) return "secret";
-    const paths = [path, ...types];
-    if (rules.masked.some((field) => paths.some((at) => isField(at, field))))
-      return "masked";
+    if (isMaskedField(path) || types.some(isMaskedField)) return "masked";
     if (!TRACE_NAME.test(name)) return;
     const id = value();
     if (TRACE_VALUE.test(id) && looksLikeId(id) && isOriginal(name))
