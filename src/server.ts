@@ -2,7 +2,14 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { z } from "zod";
 import { formatAnswer, MAX_TOKENS } from "./answer.ts";
-import { checkSql, MAX_ROWS, moreMatch, PAGE, queryCls } from "./cls.ts";
+import {
+  checkSql,
+  MAX_ROWS,
+  moreMatch,
+  PAGE,
+  queryCls,
+  type Run,
+} from "./cls.ts";
 import {
   ACCOUNTS,
   ACTIONS,
@@ -15,28 +22,34 @@ import { loadMasker } from "./mask.ts";
 import { deleteOldRecords } from "./records.ts";
 import { MEMORY_LIMIT_MB, runScript, TIME_LIMIT_SECONDS } from "./sandbox.ts";
 import { putBack, type Seen } from "./stand-ins.ts";
+import { listServices, readAround, readTrace, readTrend } from "./triage.ts";
 
 // Claude Code cuts a tool description at 4,096 characters without a word, so a
 // test keeps it below that.
 const DESCRIPTION = `Run a JavaScript script that reads from Tencent Cloud, and get back only what it returns.
 
-The script is the body of an async function: use await, and return the answer as a JSON value. Filter and match inside the script so that the answer stays small. A returned list of objects comes back as a table with | between values and nested objects as columns such as error.message. Values that are the same in every row are written once, on top. Anything else comes back as JSON. An answer is cut at about ${MAX_TOKENS.toLocaleString("en")} tokens. Warnings on top say what is missing.
+The script is the body of an async function: use await, and return a JSON value. Filter and match inside it so that the answer stays small. A returned list of objects comes back as a table with | between values and nested objects as columns such as error.message. Values that are the same in every row are written once, on top. Anything else comes back as JSON. An answer is cut at about ${MAX_TOKENS.toLocaleString("en")} tokens. Warnings on top say what is missing.
 
 Available to the script:
-  await cls({ service, query, since, from, to, limit, traceIds })
-    Searches the logs of one of our services. Resolves to rows, newest first: { account, service, time, traceId, level, message, context }. Times are WIB.
-    service: a name from the service map. An unknown name is refused with the list of known ones.
+  await services()
+    Our services: { service, account, sharesTraceId, fields: { traceId, level, message } }, where fields holds the names to use in a query.
+  await cls({ service, query, since, from, to, limit, traceIds, fields, group })
+    Searches the logs of one service. Resolves to rows, newest first: { account, service, time, traceId, level, message, context }. Times are WIB.
     query: CQL, such as level:ERROR. Leave it out for every log. SQL (query | select ...) returns its grouped rows instead, with account and service (searched_account or searched_service if SQL returns a column of that name). Give SQL its own LIMIT, or Tencent returns at most 100 rows.
     since: "30m", "2h" or "7d" before the script started. Or give from and/or to, such as "2026-12-23 14:00", in WIB unless it names a time zone. Default: the last 30 minutes.
     limit: most rows to return, default ${PAGE}, at most ${MAX_ROWS}.
     traceIds: only logs with one of these trace IDs (nulls are ignored), looking 5 minutes further on both sides.
+    fields: more fields of the log to return, such as ["status", "path"], as row.fields.
+    group: true counts rows with the same message, numbers and IDs left out: { count, first, last, level, message, fields, traceId, context }.
+  await trend({ service, query, since, from, to, interval }): counts over time, { time, count }.
+  await trace({ traceId, since, from, to, fields }): the rows of one request in every service that shares the trace ID, oldest first.
+  await around({ row, before, after, fields }): the lines around a row, 10 on each side, at most 100.
   await tencent({ action, params, account })
     Calls one read-only Tencent API action. Resolves to Tencent's own response, masked: no account or service labels, and times not in WIB. Prefer cls for logs. Throws if the call is refused.
     action: ${ACTIONS.join(", ")}
     params: as in Tencent's API documentation. Queries are CQL.
     account: ${ACCOUNTS.join(" or ")} (required)
-    The lines around a row: tencent({ action: "cls.DescribeLogContext", account: row.account, params: row.context })
-If an account can't be read, a warning says why and the script goes on: cls resolves to the rows it got before that, often [], and tencent resolves to null.
+If an account can't be read, a warning says why and the script goes on with the rows it got before that, often [], and tencent resolves to null.
 Customer data is masked before the script sees it. An identifier becomes a stand-in such as phone_..., nik_..., imsi_..., iccid_..., email_... or masked_..., the same in every account, so match on stand-ins. Any 15 or 16 digit number is masked, also an order ID. Passwords, tokens and keys become [removed].
 To follow a customer, search for the stand-in as if it were the real value: msisdn:phone_... or "phone_...". In SQL, put it in single quotes after =, !=, IN ( or LIKE '%...%'; for a number field, use cast(field as varchar) = 'phone_...'. One from an earlier session is refused: rerun the query that showed it.
 SQL that names a masked or secret field is refused. Use that word before the first |.
@@ -125,7 +138,16 @@ export async function serve(options: Options) {
       const asSent = (QueryString: string) =>
         (putBack({ QueryString }, seen).params as { QueryString: string })
           .QueryString;
+      const run = { folder: options.folder, now, tencent, asSent, warn };
+      const search =
+        (read: (call: unknown, search: Run) => Promise<unknown>) =>
+        (call: unknown) =>
+          orElse([], read(call, run));
       const functions = {
+        services: () => listServices(run),
+        trend: search(readTrend),
+        trace: search(readTrace),
+        around: search(readAround),
         // A search made directly has to be as honest as one made by cls.
         tencent: async (written: unknown) => {
           const call = withCql(written);
@@ -143,8 +165,7 @@ export async function serve(options: Options) {
           }
           return response;
         },
-        cls: (call: unknown) =>
-          orElse([], queryCls(call, options, now, tencent, asSent, warn)),
+        cls: search(queryCls),
       };
       try {
         const { text, isError } = await runScript(
