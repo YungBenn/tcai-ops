@@ -4,6 +4,8 @@
 export const MAX_TOKENS = 6_000;
 const MAX_CHARS = MAX_TOKENS * 4;
 const MAX_VALUE = 2_000;
+// From this many rows on, a value that never changes is written once, on top.
+const MIN_SHARED = 3;
 
 type Row = Record<string, unknown>;
 const isObject = (value: unknown): value is Row =>
@@ -29,23 +31,44 @@ const ESCAPES: Record<string, string> = {
 const escapeCell = (text: string) =>
   text.replace(/[\\|\n\r\u2028\u2029]/g, (found) => ESCAPES[found] as string);
 
-function table(rows: Row[], shorten: (text: string) => string) {
-  const flat = rows.map((row) => new Map(cells(row)));
+/** The lines above the rows, which are always shown, and a line for each row. */
+type Table = { head: string[]; body: string[] };
+
+function table(rows: Row[], shorten: (text: string) => string): Table {
+  const write = (value: unknown) =>
+    escapeCell(
+      shorten(typeof value === "string" ? value : JSON.stringify(value)),
+    );
+  const flat = rows.map(
+    (row) =>
+      new Map(cells(row).map(([name, value]) => [name, write(value ?? "")])),
+  );
   const columns = [...new Set(flat.flatMap((row) => [...row.keys()]))];
-  const line = (values: string[]) => values.map(escapeCell).join("|");
-  return [
-    line(columns),
-    ...flat.map((row) =>
-      line(
-        columns.map((column) => {
-          const value = row.get(column) ?? "";
-          return shorten(
-            typeof value === "string" ? value : JSON.stringify(value),
-          );
-        }),
-      ),
+  const cell = (row: Map<string, string>, column: string) =>
+    row.get(column) ?? "";
+  const first = flat[0] as Map<string, string>;
+  const same = new Set(
+    rows.length < MIN_SHARED
+      ? []
+      : columns.filter((column) =>
+          flat.every((row) => cell(row, column) === cell(first, column)),
+        ),
+  );
+  // Rows that are all equal still need a column.
+  if (same.size === columns.length) same.clear();
+  const varying = columns.filter((column) => !same.has(column));
+  const shared = [...same].map(
+    (column) => `${escapeCell(column)}=${cell(first, column)}`,
+  );
+  return {
+    head: [
+      ...(shared.length ? [`Same in every row: ${shared.join("|")}`] : []),
+      varying.map(escapeCell).join("|"),
+    ],
+    body: flat.map((row) =>
+      varying.map((column) => cell(row, column)).join("|"),
     ),
-  ];
+  };
 }
 
 /** Keeps the answer within the size cap, and warns about anything left out. */
@@ -62,7 +85,8 @@ export function formatAnswer(text: string, warn: (warning: string) => void) {
     value.some((row) => Object.keys(row).length > 0)
       ? (value as Row[])
       : undefined;
-  const whole = rows ? table(rows, (cell) => cell).join("\n") : text;
+  const join = ({ head, body }: Table) => [...head, ...body].join("\n");
+  const whole = rows ? join(table(rows, (cell) => cell)) : text;
   if (whole.length <= MAX_CHARS) return whole;
 
   let shortened = false;
@@ -71,40 +95,38 @@ export function formatAnswer(text: string, warn: (warning: string) => void) {
     shortened = true;
     return `${long.slice(0, MAX_VALUE)}…[shortened from ${long.length} characters]`;
   };
-  const lines = rows
-    ? table(rows, shorten)
-    : [
-        value === undefined
-          ? text
-          : JSON.stringify(value, (_, part) =>
-              typeof part === "string" ? shorten(part) : part,
-            ),
-      ];
+  const shorter = rows && table(rows, shorten);
+  const full = shorter
+    ? join(shorter)
+    : value === undefined
+      ? text
+      : JSON.stringify(value, (_, part) =>
+          typeof part === "string" ? shorten(part) : part,
+        );
   if (shortened) warn('Long values were shortened and marked "[shortened".');
-  const full = lines.join("\n");
   if (full.length <= MAX_CHARS) return full;
 
-  if (!rows) {
+  if (!shorter) {
     warn(
       `The answer was shortened: showing the first ${MAX_CHARS} of ${full.length} characters. Narrow the question to see the rest.`,
     );
     return full.slice(0, MAX_CHARS);
   }
-  // The first line holds the column names.
-  let size = (lines[0] as string).length;
+  const { head, body } = shorter;
+  let size = head.join("\n").length;
   let shown = 0;
-  for (const line of lines.slice(1)) {
+  for (const line of body) {
     size += line.length + 1;
     if (size > MAX_CHARS) break;
     shown += 1;
   }
-  const count = `showing ${shown || 1} of ${rows.length} rows`;
+  const count = `showing ${shown || 1} of ${body.length} rows`;
   warn(
     shown
       ? `The answer was shortened: ${count}. Narrow the question to see the rest.`
       : `The answer was shortened: ${count}, and that one is cut off. Return fewer columns.`,
   );
   return shown
-    ? lines.slice(0, shown + 1).join("\n")
+    ? [...head, ...body.slice(0, shown)].join("\n")
     : full.slice(0, MAX_CHARS);
 }

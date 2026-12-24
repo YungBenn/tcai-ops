@@ -20,7 +20,7 @@ import { putBack, type Seen } from "./stand-ins.ts";
 // test keeps it below that.
 const DESCRIPTION = `Run a JavaScript script that reads from Tencent Cloud, and get back only what it returns.
 
-The script is the body of an async function: use await, and return the answer as a JSON value. Filter and match inside the script so that the answer stays small. A returned list of objects comes back as a table with | between values and nested objects as columns such as error.message; anything else as JSON. An answer is cut at about ${MAX_TOKENS.toLocaleString("en")} tokens. Warnings on top say what is missing.
+The script is the body of an async function: use await, and return the answer as a JSON value. Filter and match inside the script so that the answer stays small. A returned list of objects comes back as a table with | between values and nested objects as columns such as error.message. Values that are the same in every row are written once, on top. Anything else comes back as JSON. An answer is cut at about ${MAX_TOKENS.toLocaleString("en")} tokens. Warnings on top say what is missing.
 
 Available to the script:
   await cls({ service, query, since, from, to, limit, traceIds })

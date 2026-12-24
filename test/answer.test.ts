@@ -43,6 +43,37 @@ test("a list of rows is a table with each column name once", async () => {
   ).toBe(`name|count|detail.ok|detail.tags|extra\na|1|true|["x"]|\nb||||{}`);
 });
 
+test("values that never change are written once, above the table", async () => {
+  expect(
+    await answer(`return [1, 2, 3].map((i) =>
+      ({ service: "a|b", i, context: { topic: "t", empty: null } }))`),
+  ).toBe(
+    "Same in every row: service=a\\|b|context.topic=t|context.empty=\ni\n1\n2\n3",
+  );
+});
+
+test.each([
+  [
+    "a value missing from one row",
+    `[{ i: 1, a: "x" }, { i: 2 }, { i: 3, a: "x" }]`,
+    "i|a\n1|x\n2|\n3|x",
+  ],
+  ["rows that are all equal", `[{ a: 1 }, { a: 1 }, { a: 1 }]`, "a\n1\n1\n1"],
+])("%s stays in the table", async (_, rows, table) => {
+  expect(await answer(`return ${rows}`)).toBe(table);
+});
+
+test("a cut answer still shows the values written on top", async () => {
+  const text = await answer(
+    `return Array.from({ length: 5000 }, (_, i) => ({ service: "orders", text: i + "x".repeat(50) }))`,
+  );
+  const [warning, shared, header, ...lines] = text.split("\n");
+  expect(warning).toContain(`showing ${lines.length} of 5000 rows`);
+  expect(shared).toBe("Same in every row: service=orders");
+  expect(header).toBe("text");
+  expect(text.length).toBeLessThan(CAP + 200);
+});
+
 test.each([
   `{ total: 2 }`,
   `[1, 2]`,
@@ -66,14 +97,16 @@ test("line breaks and separators inside a value don't break the table", async ()
 
 test("a long answer is cut between rows and says how many are shown", async () => {
   const text = await answer(
-    `return Array.from({ length: 1000 }, (_, i) => ({ i, text: "x".repeat(100) }))`,
+    `return Array.from({ length: 1000 }, (_, i) => ({ i, text: i % 2 + "x".repeat(99) }))`,
   );
   const [warning, header, ...lines] = text.split("\n");
   expect(warning).toBe(
     `Warning: The answer was shortened: showing ${lines.length} of 1000 rows. Narrow the question to see the rest.`,
   );
   expect(header).toBe("i|text");
-  expect(lines.at(-1)).toBe(`${lines.length - 1}|${"x".repeat(100)}`);
+  expect(lines.at(-1)).toBe(
+    `${lines.length - 1}|${(lines.length - 1) % 2}${"x".repeat(99)}`,
+  );
   expect(text.length).toBeLessThan(CAP + 200);
   expect(text.length).toBeGreaterThan(CAP - 200);
 });

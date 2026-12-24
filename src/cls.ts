@@ -234,7 +234,8 @@ export async function queryCls(
   const rows: ReturnType<typeof toRow>[] = [];
   const failures = new Set<string>();
   let unread = false;
-  for (const QueryString of queries) {
+  /** Reads the logs of one query into rows, or resolves to its SQL result. */
+  const read = async (QueryString: string) => {
     const params = {
       TopicId: topicId,
       From: from,
@@ -245,7 +246,7 @@ export async function queryCls(
       UseNewAnalysis: true,
     };
     let Context: string | undefined;
-    let read = 0;
+    let count = 0;
     do {
       let found: Found;
       try {
@@ -258,31 +259,33 @@ export async function queryCls(
         if (!(error instanceof CallFailed)) throw error;
         // What was read before is still evidence, so it is kept.
         failures.add(error.message);
-        break;
+        return;
       }
       checkSql(found, query, name, warn);
       // Grouped rows from SQL come all at once.
-      if (found.Analysis) {
-        const records = found.AnalysisRecords ?? [];
-        if (records.length > limit) warn(moreMatch(`${name} groups`, limit));
-        return records.slice(0, limit).map((record) => {
-          const columns = JSON.parse(record);
-          // SQL can return a column named like a label, and both are kept.
-          const free = Object.entries(labels).map(([label, value]) => [
-            Object.hasOwn(columns, label) ? `searched_${label}` : label,
-            value,
-          ]);
-          return { ...Object.fromEntries(free), ...columns };
-        });
-      }
+      if (found.Analysis) return found.AnalysisRecords ?? [];
       const results = found.Results ?? [];
       rows.push(...results.map(toRow));
-      read += results.length;
+      count += results.length;
       Context = found.ListOver ? undefined : found.Context;
-      if (found.ListOver === false && (!Context || read >= limit)) {
+      if (found.ListOver === false && (!Context || count >= limit)) {
         unread = true;
       }
-    } while (Context && read < limit);
+    } while (Context && count < limit);
+  };
+  // The guard limits how many of these run at once. SQL is always one query.
+  const [records] = await Promise.all(queries.map(read));
+  if (records) {
+    if (records.length > limit) warn(moreMatch(`${name} groups`, limit));
+    return records.slice(0, limit).map((record) => {
+      const columns = JSON.parse(record);
+      // SQL can return a column named like a label, and both are kept.
+      const free = Object.entries(labels).map(([label, value]) => [
+        Object.hasOwn(columns, label) ? `searched_${label}` : label,
+        value,
+      ]);
+      return { ...Object.fromEntries(free), ...columns };
+    });
   }
   for (const failure of failures) {
     const kept = rows.length

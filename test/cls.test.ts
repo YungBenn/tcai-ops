@@ -320,6 +320,19 @@ test("many trace IDs are searched in batches, newest rows first", async () => {
   expect(queries[2]).toStartWith(`trace_id:"id200" OR `);
 });
 
+test("batches of trace IDs are searched at the same time", async () => {
+  const allArrived = Promise.withResolvers<void>();
+  answerWith(async () => {
+    if (received.length === 3) allArrived.resolve();
+    await allArrived.promise; // Never answers if the batches run one by one.
+    return found([]);
+  });
+  await rows(`
+    const traceIds = Array.from({ length: 250 }, (_, i) => "id" + i);
+    return cls({ service: "order-service", traceIds });`);
+  expect(received).toHaveLength(3);
+});
+
 test("batches of trace IDs stay under CLS's 12 KB as they are sent", async () => {
   // As trace IDs, phone numbers are masked, and sent in every way of writing them.
   const phones = Array.from({ length: 150 }, (_, i) => `0812345678${i + 100}`);
