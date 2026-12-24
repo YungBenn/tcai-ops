@@ -4,7 +4,7 @@ A read-only MCP server that lets Claude Code investigate production incidents ac
 
 Claude writes a short script, TCAI Ops runs it in a sandbox, and only the answer comes back. One script can read the gateway logs in one account and the application logs in another, and match them by trace ID.
 
-**Status:** the first version covers logs (CLS) in two accounts, `dt` and `api`. Its tests run against a fake Tencent API. It has also read real logs on macOS, but matching by trace ID is not yet tested on real logs, and nothing has run on Windows.
+**Status:** the first version covers logs (CLS) in two accounts, `dt` and `api`. Its tests run against a fake Tencent API. It has also read real logs on macOS, and the user has tested it on a Windows laptop. Matching by trace ID on real logs is not separately confirmed.
 
 ## What it does
 

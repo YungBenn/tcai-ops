@@ -1,6 +1,6 @@
 # Set up TCAI Ops on Windows
 
-Run the commands in PowerShell inside Windows Terminal, in order. This guide was written and checked on macOS. **Nothing in it has run on Windows yet**, so note anything that behaves differently.
+Run the commands in PowerShell inside Windows Terminal, in order. This guide was written on macOS, and TCAI Ops has since been tested on a Windows laptop. Note anything that behaves differently.
 
 ## 1. Before you start
 

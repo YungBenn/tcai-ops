@@ -12,7 +12,9 @@
 - 10: Draft the service map from real topics
 - 11: Generate the allowlist from Tencent's spec
 
-**Status:** ready-for-human
+**Status:** done
+
+**Closed:** 2026-12-24. The user tested TCAI Ops on the Windows work laptop and reported that it works. The unticked items below were not reported one by one.
 
 **Spec:** `../spec.md`
 
