@@ -95,6 +95,12 @@ The first version proves one path end to end: find gateway errors in IT API, fin
 ### What a script can do
 
 - `cls`: takes a service name, a query and optional time range and row limit. It finds the account and topic from the service map, handles paging, and returns rows.
+  - `fields` names more fields of the log to return. They are masked like the rest.
+  - `group` counts rows with the same message instead, and leaves out the numbers and IDs that differ each time.
+- `services`: lists the services with their account and field names, but not their topic IDs.
+- `trend`: counts the matching logs over time.
+- `trace`: finds one trace ID in every service that shares it with the gateway.
+- `around`: returns the lines logged just before and after a row.
 - `tencent`: takes an allowlisted action, its parameters and an account. The account is required.
 - Nothing else is available: no files, no network, no environment variables.
 - A script is stopped after 60 seconds, including time spent waiting, or at 256 MB of memory.

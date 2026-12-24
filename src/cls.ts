@@ -1,7 +1,8 @@
 import { z } from "zod";
-import { CallFailed, check, type Options } from "./guard.ts";
+import { groupRows } from "./groups.ts";
+import { CallFailed, check } from "./guard.ts";
 import { clock, WIB } from "./records.ts";
-import { readServices, serviceMapPath } from "./services.ts";
+import { readServices, type Service, serviceMapPath } from "./services.ts";
 
 export const PAGE = 1000; // CLS returns at most this many raw rows per call.
 export const MAX_ROWS = 10_000; // And this many per query.
@@ -12,7 +13,7 @@ const TRACE_ID_BATCH = 100; // Trace IDs per query, if they fit in QUERY_BYTES.
 const QUERY_BYTES = 12_000;
 // A service often logs a request some time before or after the gateway does.
 const TRACE_MARGIN = 5 * 60_000;
-const UNITS = { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 };
+export const UNITS = { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 };
 
 const Time = z.string().transform((text, context) => {
   let iso = text.trim().replace(" ", "T");
@@ -25,15 +26,25 @@ const Time = z.string().transform((text, context) => {
   return z.NEVER;
 });
 
-const Query = z.strictObject({
-  service: z.string(),
-  query: z.string().default(""),
+export const PERIOD = {
   since: z
     .string()
     .regex(/^\d+[smhd]$/, 'Use a period such as "30m", "2h" or "7d"')
     .optional(),
   from: Time.optional(),
   to: Time.optional(),
+};
+export const FIELDS = {
+  /** Extra fields of each log to return. */
+  fields: z.array(z.string().trim().min(1)).optional(),
+};
+
+const Query = z.strictObject({
+  service: z.string(),
+  query: z.string().default(""),
+  ...PERIOD,
+  ...FIELDS,
+  group: z.boolean().default(false),
   limit: z.int().min(1).max(MAX_ROWS).default(PAGE),
   traceIds: z
     .array(
@@ -45,7 +56,7 @@ const Query = z.strictObject({
     .optional(),
 });
 
-async function readService(folder: string, name: string) {
+export async function readService(folder: string, name: string) {
   const map = await readServices(folder);
   if (!map)
     throw new Error(`There is no service map ${serviceMapPath(folder)}`);
@@ -56,7 +67,7 @@ async function readService(folder: string, name: string) {
   );
 }
 
-type Log = {
+export type Log = {
   Time: number;
   PkgId: string;
   PkgLogId: string;
@@ -139,29 +150,83 @@ function readField(log: Record<string, unknown>, field: string): unknown {
 export const moreMatch = (what: string, rows: number) =>
   `More ${what} match than the ${rows} rows read. Narrow the period or the query, or raise limit.`;
 
-export async function queryCls(
-  input: unknown,
-  { folder }: Options,
+/** What a search needs from the script that runs it. */
+export type Run = {
+  folder: string;
   /** When the script started, so that "30m" means the same in all its searches. */
-  now: number,
-  tencent: (call: unknown) => Promise<unknown>,
+  now: number;
+  tencent: (call: unknown) => Promise<unknown>;
   /** The query with real values in place of stand-ins. */
-  asSent: (query: string) => string,
-  warn: (warning: string) => void,
+  asSent: (query: string) => string;
+  warn: (warning: string) => void;
+};
+
+export function readPeriod(
+  call: { since?: string; from?: number; to?: number },
+  now: number,
 ) {
-  const call = check(Query, input, "Invalid cls call");
-  const { service: name, query, since, limit } = call;
+  const { since } = call;
   if (since && (call.from !== undefined || call.to !== undefined)) {
     throw new Error("Give either since, or from and to");
   }
-  let to = call.to ?? now;
+  const to = call.to ?? now;
   const length = since
     ? Number(since.slice(0, -1)) * UNITS[since.slice(-1) as keyof typeof UNITS]
     : 30 * UNITS.m;
-  let from = call.from ?? to - length;
+  const from = call.from ?? to - length;
   if (from >= to) throw new Error("The start time must be before the end time");
+  return { from, to };
+}
 
-  const service = await readService(folder, name);
+/** A | outside quotes starts the SQL. */
+export const hasSql = (query: string) =>
+  query.replace(/"(\\.|[^"\\])*"|'(\\.|[^'\\])*'/g, "").includes("|");
+
+/** Turns the logs of a service into the rows that a script gets. */
+export function rowReader(
+  { account, topicId, fields }: Service,
+  service: string,
+  extra?: string[],
+) {
+  return (log: Log) => {
+    const whole = log.LogJson || log.RawLog || "";
+    const values = readLog(whole);
+    return {
+      account,
+      service,
+      time: `${clock(log.Time, WIB)}+07:00`,
+      traceId: readField(values, fields.traceId) || null,
+      level: readField(values, fields.level) ?? null,
+      // The whole log, so that evidence is never blank.
+      message: readField(values, fields.message) ?? whole,
+      ...(extra && {
+        fields: Object.fromEntries(
+          extra.map((field) => [field, readField(values, field) ?? null]),
+        ),
+      }),
+      // The params of cls.DescribeLogContext, which reads BTime as UTC+8.
+      context: {
+        TopicId: topicId,
+        BTime: clock(log.Time, WIB + UNITS.h).replace("T", " "),
+        PkgId: log.PkgId,
+        PkgLogId: Number(log.PkgLogId),
+      },
+    };
+  };
+}
+
+export async function queryCls(input: unknown, run: Run) {
+  const { now, tencent, asSent, warn } = run;
+  const call = check(Query, input, "Invalid cls call");
+  const { service: name, query, limit } = call;
+  let { from, to } = readPeriod(call, now);
+  for (const option of ["traceIds", "fields", "group"] as const) {
+    if (call[option] && hasSql(query)) {
+      throw new Error(`${option} can't be combined with SQL in the query`);
+    }
+  }
+
+  const service = await readService(run.folder, name);
   const { account, topicId, fields } = service;
   if (!service.sharesTraceId) {
     warn(
@@ -171,9 +236,6 @@ export async function queryCls(
 
   let queries = [query];
   if (call.traceIds) {
-    if (query.replace(/"(\\.|[^"\\])*"|'(\\.|[^'\\])*'/g, "").includes("|")) {
-      throw new Error("traceIds can't be combined with SQL in the query");
-    }
     if (!fields.traceId) {
       throw new Error(`Set fields.traceId for ${name} in the service map`);
     }
@@ -211,26 +273,7 @@ export async function queryCls(
   }
 
   const labels = { account, service: name };
-  const toRow = (log: Log) => {
-    const whole = log.LogJson || log.RawLog || "";
-    const values = readLog(whole);
-    return {
-      ...labels,
-      time: `${clock(log.Time, WIB)}+07:00`,
-      traceId: readField(values, fields.traceId) || null,
-      level: readField(values, fields.level) ?? null,
-      // The whole log, so that evidence is never blank.
-      message: readField(values, fields.message) ?? whole,
-      // The params of cls.DescribeLogContext, which reads BTime as UTC+8.
-      context: {
-        TopicId: topicId,
-        BTime: clock(log.Time, WIB + UNITS.h).replace("T", " "),
-        PkgId: log.PkgId,
-        PkgLogId: Number(log.PkgLogId),
-      },
-    };
-  };
-
+  const toRow = rowReader(service, name, call.fields);
   const rows: ReturnType<typeof toRow>[] = [];
   const failures = new Set<string>();
   let unread = false;
@@ -311,8 +354,18 @@ export async function queryCls(
   }
   // Each batch is newest first, so they have to be merged.
   if (queries.length > 1) rows.sort((a, b) => b.time.localeCompare(a.time));
+  const kept = rows.slice(0, limit);
   if (unread || rows.length > limit) {
-    warn(moreMatch(`${name} logs`, Math.min(rows.length, limit)));
+    const counts = call.group ? " The counts cover only those rows." : "";
+    warn(moreMatch(`${name} logs`, kept.length) + counts);
+    const found = new Set(kept.map((row) => row.traceId));
+    const ids = new Set(call.traceIds?.filter((id) => id));
+    const missing = [...ids].filter((id) => !found.has(id)).length;
+    if (missing > 0) {
+      warn(
+        `${missing} of the ${ids.size} trace IDs have no ${name} row among those read. Search for them separately before you count them as unmatched.`,
+      );
+    }
   }
-  return rows.slice(0, limit);
+  return call.group ? groupRows(kept) : kept;
 }

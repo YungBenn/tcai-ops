@@ -38,7 +38,17 @@ const errors = await cls({
 return errors;
 ```
 
-Service names come from your service map.
+Service names come from your service map. A script can also use:
+
+| Function     | What it returns                                       |
+| ------------ | ----------------------------------------------------- |
+| `services()` | Your services and their field names                   |
+| `trend()`    | Counts over time, to see when an incident started     |
+| `trace()`    | One request in every service that shares the trace ID |
+| `around()`   | The lines just before and after a row                 |
+| `tencent()`  | Tencent's own response to one of the allowed actions  |
+
+`cls` can group equal errors with `group: true`, and return more fields with `fields: ["status"]`.
 
 ## Commands
 
