@@ -6,18 +6,24 @@ Run the commands in PowerShell inside Windows Terminal, in order. This guide was
 
 Confirm all of these:
 
-- The employer allows this code, and a personal private repo if you use one, on the laptop.
+- The employer allows this code on the laptop.
 - Bun is installed or may be installed (version 1.4.2 or newer, Windows 10 1809 or later).
-- The laptop can reach the npm registry, and GitHub if you use it, without a proxy.
+- The laptop can reach the npm registry and GitHub without a proxy. If only GitHub is blocked, use the zip file in step 2.
 - Claude Code is installed.
 
 If Bun or the registry is blocked, skip to [Without Bun](#without-bun).
 
 ## 2. Get the code onto the laptop
 
-Choose one. The folder used below is `%USERPROFILE%\tcai-ops`.
+The folder used below is `%USERPROFILE%\tcai-ops`. With Git installed:
 
-**Zip file (no GitHub needed).** On the Mac, in the project folder:
+```powershell
+git clone https://github.com/YungBenn/tcai-ops.git "$HOME\tcai-ops"
+```
+
+The repo is public, so this needs no sign-in. Never commit keys, topic IDs or anything from real logs to it.
+
+**Without Git or GitHub.** On the Mac, in the project folder:
 
 ```sh
 git archive --format=zip -o tcai-ops.zip main
@@ -28,18 +34,6 @@ Copy `tcai-ops.zip` to the laptop by a route the employer allows, then:
 ```powershell
 Unblock-File .\tcai-ops.zip
 Expand-Archive .\tcai-ops.zip "$HOME\tcai-ops"
-```
-
-**Private GitHub repo.** No repo exists yet. On the Mac, with the GitHub CLI signed in:
-
-```sh
-gh repo create tcai-ops --private --source . --push
-```
-
-Then on the laptop, with Git installed:
-
-```powershell
-git clone https://github.com/<your user name>/tcai-ops.git "$HOME\tcai-ops"
 ```
 
 ## 3. Install and test
@@ -110,6 +104,14 @@ claude mcp get tcai-ops
 Keep `--no-env-file` and `--config`: without them Bun loads `.env` and `bunfig.toml` from whatever folder Claude Code starts in, and a `bunfig.toml` can run code. The output of `claude mcp get` must show both, with full paths. If `claude mcp add` says `unknown option '--no-env-file'`, PowerShell swallowed the `--`: run the same line with `claude.cmd` instead of `claude`.
 
 Start `claude` and run `/mcp`. `tcai-ops` must be connected, with one tool, `execute`.
+
+To update later, run this and restart Claude Code. Your keys and service map stay as they are.
+
+```powershell
+cd "$HOME\tcai-ops"
+git pull
+bun install --frozen-lockfile
+```
 
 ## 7. Draft the service map
 
