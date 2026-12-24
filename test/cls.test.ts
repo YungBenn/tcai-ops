@@ -123,6 +123,55 @@ test("a row without the mapped fields still shows the whole log", async () => {
   });
 });
 
+test.each([
+  ["no LogJson", { LogJson: null, RawLog: "plain text" }, "plain text", null],
+  [
+    "an empty LogJson",
+    { LogJson: "", RawLog: `{"trace_id":"t1","msg":"raw"}` },
+    "raw",
+    "t1",
+  ],
+  ["text as LogJson", { LogJson: "not json" }, "not json", null],
+])("a log with %s is still shown", async (_, broken, message, traceId) => {
+  answerWith(() =>
+    found([log({ trace_id: "t0", msg: "fine" }), { ...log({}), ...broken }]),
+  );
+  expect(await rows(cls(`{ ${ORDER} }`))).toMatchObject([
+    { traceId: "t0", message: "fine" },
+    { traceId, message },
+  ]);
+});
+
+test("a log that Tencent couldn't index is masked too", async () => {
+  answerWith(() =>
+    found([
+      { ...log({}), LogJson: null, RawLog: "call 081234567890 password=x1" },
+    ]),
+  );
+  const [{ message }] = await rows(cls(`{ ${ORDER} }`));
+  expect(message).toMatch(/^call phone_[a-p]{16} password=\[removed\]$/);
+});
+
+test.each([
+  [`query: "status:>=500 AND level:ERROR"`, "field status."],
+  [`query: "level:ERROR"`, undefined],
+  [`query: 'msg:"a: b"'`, undefined],
+  [`query: ""`, undefined],
+])(
+  "no rows for %s warns of a field that isn't mapped: %p",
+  async (query, warning) => {
+    const { text } = await execute(
+      cls(`{ service: "order-service", ${query} }`),
+    );
+    if (!warning) expect(text).toBe("[]");
+    else {
+      expect(text).toStartWith("Warning: No order-service log matched");
+      expect(text).toContain(warning);
+      expect(text).toContain("trace_id, level, msg");
+    }
+  },
+);
+
 test("a row can be used to ask for the lines around it", async () => {
   answerWith(({ headers }: Received) =>
     headers.get("x-tc-action") === "SearchLog"
@@ -348,6 +397,31 @@ test.each([
   const [{ From, To }] = sent();
   expect(To - From).toBe(length);
   expect(Math.abs(Date.now() - To)).toBeLessThan(MINUTE);
+});
+
+test("every search of a script counts back from the same moment", async () => {
+  answerWith(async () => {
+    await Bun.sleep(30);
+    return found([]);
+  });
+  await rows(`await cls({ ${ORDER} }); return cls({ ${ORDER} })`);
+  const [first, second] = sent();
+  expect([second.From, second.To]).toEqual([first.From, first.To]);
+});
+
+test("a search for trace IDs looks 5 minutes further on both sides", async () => {
+  answerWith(() => found([]));
+  const period = `from: "2026-12-23 14:05", to: "2026-12-23 15:00"`;
+  await rows(cls(`{ ${ORDER}, ${period}, traceIds: ["a"] }`));
+  expect(sent()[0]).toMatchObject({
+    From: Date.UTC(2026, 11, 23, 7, 0),
+    To: Date.UTC(2026, 11, 23, 8, 5),
+  });
+  // But not into the future.
+  await rows(cls(`{ ${ORDER}, traceIds: ["a"] }`));
+  const { From, To } = sent()[1];
+  expect(To - From).toBe(35 * MINUTE);
+  expect(To).toBeLessThanOrEqual(Date.now());
 });
 
 test.each([

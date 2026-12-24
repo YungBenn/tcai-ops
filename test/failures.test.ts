@@ -52,7 +52,7 @@ const dtFails =
 test("the tool description explains what a failed call returns", async () => {
   const { tools } = await client.listTools();
   expect(tools[0]?.description).toContain("resolves to null");
-  expect(tools[0]?.description).toContain("resolves to []");
+  expect(tools[0]?.description).toContain("often []");
 });
 
 test("a failed call returns no data and adds a warning naming the account", async () => {
@@ -72,7 +72,7 @@ test("a failed call returns no data and adds a warning naming the account", asyn
   expect(lines[2]).toBe(`"[[],null]"`);
 });
 
-test("cls returns no rows when a later page fails", async () => {
+test("cls keeps the rows it read when a later page fails", async () => {
   answerWith(() =>
     received.length === 1
       ? { ...found, ListOver: false, Context: "next" }
@@ -82,7 +82,21 @@ test("cls returns no rows when a later page fails", async () => {
     `return (await cls({ service: "orders", limit: 2000 })).length`,
   );
   expect(text).toStartWith("Warning: The result is incomplete");
-  expect(text).toEndWith("\n0");
+  expect(text).toContain("The 1 orders rows that were read are kept");
+  expect(text).toEndWith("\n1");
+});
+
+test("cls keeps the rows of the other trace IDs when one batch fails", async () => {
+  answerWith(({ body }) =>
+    body.includes("id100") ? failure("FailedOperation.X") : found,
+  );
+  const { text } = await execute(`
+    const traceIds = Array.from({ length: 250 }, (_, i) => "id" + i);
+    return (await cls({ service: "orders", traceIds })).length`);
+  expect(text).toStartWith("Warning: The result is incomplete");
+  expect(text).toContain("others are missing");
+  expect(text).toEndWith("\n2");
+  expect(received).toHaveLength(3);
 });
 
 test("one expired key gives a warning and the other account's rows", async () => {
