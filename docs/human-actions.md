@@ -2,7 +2,12 @@
 
 Steps only the user can do. The guide is [setup-windows.md](setup-windows.md).
 
-All done: on 2026-12-24 the user reported that TCAI Ops works on the Windows work laptop. The result of each check below was not reported separately.
+- [ ] Run the live test of TKE
+  1. Update TCAI Ops as in step 6 of the guide, and restart Claude Code.
+  2. Follow step 9, and note the result of each check, without names from your clusters.
+     Verify: the numbers match the TKE console.
+
+The steps below are done: on 2026-12-24 the user reported that TCAI Ops works on the Windows work laptop. The result of each check below was not reported separately.
 
 - [x] Install TCAI Ops on the Windows work laptop (blocks: ticket 12)
   1. Follow steps 1 to 6 of the guide: check what the laptop allows, copy the code, run `bun run check`, save both keys, add the deny rules, add the server to Claude Code.

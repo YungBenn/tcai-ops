@@ -16,8 +16,11 @@ const REMOVED = "[removed]";
 
 // ---- Secrets ----
 
+// A node's startup script (UserScript) can hold passwords, and Tencent returns it
+// in base64, where no pattern finds them. So it is removed as a whole.
+
 const SECRET_NAME =
-  /pass[-_ ]?(?:word|wd|phrase|code)|pwd|kata[-_]?sandi|secret|token|cookie|credential|authorization|(?:api|access|private|encryption|signing|auth|client|app|master|session)[-_. ]?key|(?:jsession|phpsess)[-_]?id|(?:^|[^a-z])(?:pin|otp|jwt|csrf|puk|cvv)(?:$|[^a-z])|(?:^|[^a-z])(?:auth|pass)$/;
+  /pass[-_ ]?(?:word|wd|phrase|code)|pwd|kata[-_]?sandi|secret|token|cookie|credential|authorization|(?:api|access|private|encryption|signing|auth|client|app|master|session)[-_. ]?key|(?:jsession|phpsess)[-_]?id|user[-_]?script|(?:^|[^a-z])(?:pin|otp|jwt|csrf|puk|cvv)(?:$|[^a-z])|(?:^|[^a-z])(?:auth|pass)$/;
 
 const isSecret = (name: string) =>
   SECRET_NAME.test(

@@ -4,7 +4,7 @@ A read-only MCP server that lets Claude Code investigate production incidents ac
 
 Claude writes a short script, TCAI Ops runs it in a sandbox, and only the answer comes back. One script can read the gateway logs in one account and the application logs in another, and match them by trace ID.
 
-**Status:** the first version covers logs (CLS) in two accounts, `dt` and `api`. Its tests run against a fake Tencent API. It has also read real logs on macOS, and the user has tested it on a Windows laptop. Matching by trace ID on real logs is not separately confirmed.
+**Status:** it covers logs (CLS) and Kubernetes metrics (TKE) in two accounts, `dt` and `api`. Its tests run against a fake Tencent API. It has also read real logs on macOS, and the user has tested it on a Windows laptop. Matching by trace ID on real logs is not separately confirmed, and the TKE part is not tested on a real account yet.
 
 ## What it does
 
@@ -46,9 +46,10 @@ Service names come from your service map. A script can also use:
 | `trend()`    | Counts over time, to see when an incident started     |
 | `trace()`    | One request in every service that shares the trace ID |
 | `around()`   | The lines just before and after a row                 |
+| `tke()`      | Peak memory and CPU, and restarts, in Kubernetes      |
 | `tencent()`  | Tencent's own response to one of the allowed actions  |
 
-The server also gives Claude a short guide for incidents: find the start time, group the errors, follow one request, then read the lines around it.
+The server also gives Claude a short guide for incidents: find the start time, group the errors, follow one request, read the lines around it, then check the memory, CPU and restarts.
 
 `cls` can group equal errors with `group: true`, and return more fields with `fields: ["status"]`.
 

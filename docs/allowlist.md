@@ -39,4 +39,6 @@ The command prints flags for every listed action. A flag is a reason to look, no
 
 Then read `git diff src/allowlist.json`. Check that each added action only reads, and that new parameters on existing actions are ones a script may send.
 
+Never add these `tke` actions, because they return a kubeconfig, password or token: `DescribeClusterKubeconfig`, `DescribeClusterSecurity`, `DescribeTKEEdgeClusterCredential`, `DescribeTKEEdgeExternalKubeconfig` and `DescribeTKEEdgeScript`. `tke.DescribeClusterInstances` is flagged for `UserScript`, which the masking removes.
+
 Don't add `sts.GetCallerIdentity`: it is only for saving a key, and scripts can't call it.

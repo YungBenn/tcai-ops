@@ -154,6 +154,29 @@ Then work through these in Claude Code. Press Ctrl+O to see the script and the f
 
 Note what each step did, including exact error messages.
 
+## 9. Live test of TKE
+
+These need a cluster in the account. Use the account that holds it, `dt` or `api`.
+
+1. **Workloads.** "Use tcai-ops to show the memory, CPU and restarts of all workloads in `<account>` in the last 30 minutes." Compare the top one with its monitoring page in the TKE console: memory without cache, CPU, and the restart count.
+2. **Pods.** "Now show the pods of `<workload>`." Compare one pod with the console.
+3. **Nodes.** "Show the nodes of cluster `<cluster>`." Compare one. Note what `ready` shows for a healthy node, and `abnormal` for a healthy workload: Tencent doesn't document the values.
+4. **Node scripts.** "Call `tke.DescribeClusterInstances` for `<cluster>`." `UserScript` and `PreStartUserScript` must be empty, missing or `[removed]`.
+5. **Events.** "Is event storage on for `<cluster>`? Call `tke.DescribeLogSwitches`." Why a pod restarted, such as OOMKilled, is only in the cluster events.
+
+If event storage is on, add its topic to `services.json`, so that Claude can search the events. Check the field names against a line in the CLS console:
+
+```json
+"cluster-events": {
+  "account": "dt",
+  "topicId": "<topic ID>",
+  "sharesTraceId": false,
+  "fields": { "traceId": "", "level": "event.type", "message": "event.message" }
+}
+```
+
+If it is off, ask a cluster admin. TCAI Ops can't turn it on. Without it, Kubernetes keeps events for about an hour.
+
 ## Known gaps
 
 Masking works by patterns and field names, so some values can still show. For the ones marked *, listing the field that holds the value under `"mask"` in the service map covers it.
@@ -191,4 +214,4 @@ Unblock-File $exe
 claude mcp add --scope user tcai-ops -- $exe
 ```
 
-Do steps 5 and 8 and the `services.json` part of step 7 as above. The tests need Bun, so they can't run on the laptop on this route.
+Do steps 5, 8 and 9 and the `services.json` part of step 7 as above. The tests need Bun, so they can't run on the laptop on this route.
