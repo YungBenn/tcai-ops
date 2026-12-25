@@ -22,38 +22,42 @@ import { loadMasker } from "./mask.ts";
 import { deleteOldRecords } from "./records.ts";
 import { MEMORY_LIMIT_MB, runScript, TIME_LIMIT_SECONDS } from "./sandbox.ts";
 import { putBack, type Seen } from "./stand-ins.ts";
+import { readTke } from "./tke.ts";
 import { listServices, readAround, readTrace, readTrend } from "./triage.ts";
 
 // Claude Code cuts a tool description at 4,096 characters without a word, so a
 // test keeps it below that.
-const DESCRIPTION = `Run a JavaScript script that reads from Tencent Cloud, and get back only what it returns.
+const DESCRIPTION = `Run a JavaScript script that reads from Tencent Cloud, and get back what it returns.
 
-The script is the body of an async function: use await, and return a JSON value. Filter and match inside it so that the answer stays small. A returned list of objects comes back as a table with | between values and nested objects as columns such as error.message. Values that are the same in every row are written once, on top. Anything else comes back as JSON. An answer is cut at about ${MAX_TOKENS.toLocaleString("en")} tokens. Warnings on top say what is missing.
+The script is the body of an async function: use await, and return a JSON value. Filter and match inside it so that the answer stays small. A list of objects comes back as a table with | between values and columns such as error.message. Values equal in every row are written once, on top. An answer is cut at about ${MAX_TOKENS.toLocaleString("en")} tokens. Warnings on top say what is missing.
 
 Available to the script:
   await services()
-    Our services: { service, account, sharesTraceId, fields: { traceId, level, message } }, where fields holds the names to use in a query.
+    Our services: { service, account, sharesTraceId, fields: { traceId, level, message } }. fields holds the names to query.
   await cls({ service, query, since, from, to, limit, traceIds, fields, group })
     Searches the logs of one service. Resolves to rows, newest first: { account, service, time, traceId, level, message, context }. Times are WIB.
-    query: CQL, such as level:ERROR. Leave it out for every log. SQL (query | select ...) returns its grouped rows instead, with account and service (searched_account or searched_service if SQL returns a column of that name). Give SQL its own LIMIT, or Tencent returns at most 100 rows.
-    since: "30m", "2h" or "7d" before the script started. Or give from and/or to, such as "2026-12-23 14:00", in WIB unless it names a time zone. Default: the last 30 minutes.
+    query: CQL, such as level:ERROR. Leave it out for every log. SQL (query | select ...) returns its grouped rows instead, with account and service. Give SQL its own LIMIT, or Tencent returns at most 100 rows.
+    since: "30m", "2h" or "7d" before the script started. Or from and/or to, such as "2026-12-23 14:00", in WIB. Default: the last 30 minutes.
     limit: most rows to return, default ${PAGE}, at most ${MAX_ROWS}.
-    traceIds: only logs with one of these trace IDs (nulls are ignored), looking 5 minutes further on both sides.
+    traceIds: only logs with one of these trace IDs, looking 5 minutes further on both sides.
     fields: more fields of the log to return, such as ["status", "path"], as row.fields.
     group: true counts rows with the same message, numbers and IDs left out: { count, first, last, level, message, fields, traceId, context }.
   await trend({ service, query, since, from, to, interval }): counts over time, { time, count }.
   await trace({ traceId, since, from, to, fields }): the rows of one request in every service that shares the trace ID, oldest first.
   await around({ row, before, after, fields }): the lines around a row, 10 on each side, at most 100.
+  await tke({ account, by, cluster, namespace, workload, node, since, from, to })
+    Peak memory and CPU, and restarts, in Kubernetes (TKE), highest memory first. by: "workload" (default), "pod" (needs workload or node) or "node".
+    Rows: memoryMB, memoryPercent, memoryPeakAt, cpuCores, cpuPercent, restartsStart, restartsEnd, ready (lowest) or abnormal (highest), lastSeen. A pod's percent is of its limit.
   await tencent({ action, params, account })
-    Calls one read-only Tencent API action. Resolves to Tencent's own response, masked: no account or service labels, and times not in WIB. Prefer cls for logs. Throws if the call is refused.
+    Calls one read-only Tencent API action. Resolves to Tencent's own response, masked, with times not in WIB. Prefer cls and tke.
     action: ${ACTIONS.join(", ")}
     params: as in Tencent's API documentation. Queries are CQL.
     account: ${ACCOUNTS.join(" or ")} (required)
-If an account can't be read, a warning says why and the script goes on with the rows it got before that, often [], and tencent resolves to null.
-Customer data is masked before the script sees it. An identifier becomes a stand-in such as phone_..., nik_..., imsi_..., iccid_..., email_... or masked_..., the same in every account, so match on stand-ins. Any 15 or 16 digit number is masked, also an order ID. Passwords, tokens and keys become [removed].
-To follow a customer, search for the stand-in as if it were the real value: msisdn:phone_... or "phone_...". In SQL, put it in single quotes after =, !=, IN ( or LIKE '%...%'; for a number field, use cast(field as varchar) = 'phone_...'. One from an earlier session is refused: rerun the query that showed it.
+If an account can't be read, a warning says why. You get the rows read so far, often [], and tencent resolves to null.
+Customer data is masked before the script sees it. An identifier becomes a stand-in such as phone_..., nik_... or masked_..., the same in every account, so match on stand-ins. Any 15 or 16 digit number is masked, also an order ID. Secrets become [removed].
+To follow a customer, search for the stand-in like a real value: msisdn:phone_... or "phone_...". In SQL, put it in single quotes after =, !=, IN ( or LIKE '%...%'; for a number field, use cast(field as varchar) = 'phone_...'. One from an earlier session is refused: rerun its query.
 SQL that names a masked or secret field is refused. Use that word before the first |.
-Use Promise.all for calls in parallel. At most ${MAX_RUNNING} run at once. There are no files, network, environment variables, imports or timers. A script is stopped after ${TIME_LIMIT_SECONDS} seconds, including waiting, or at ${MEMORY_LIMIT_MB} MB of memory.
+Use Promise.all for calls in parallel. At most ${MAX_RUNNING} run at once. There are no files, network, imports or timers. A script is stopped after ${TIME_LIMIT_SECONDS} seconds or at ${MEMORY_LIMIT_MB} MB of memory.
 
 Example:
   const gateway = await cls({ service: "gateway", query: "status:>=500" });
@@ -68,13 +72,14 @@ const INSTRUCTIONS = `How to investigate an incident with tcai-ops. Skip the ste
 3. Top errors. Use cls() with group: true. On the gateway, add fields for the status and path. Look into the largest group and the one that started first.
 4. One request. Take the traceId of a group and call trace(). The oldest error in it is the best lead, not the last one.
 5. Detail. Call around({ row }) on that error to see what led to it.
-6. Check. Compare with a period before the incident. An error that was as common then is not the cause.
+6. Infrastructure. For high memory or CPU, restarts, timeouts or a service that stops logging, call tke() for the workloads, then by: "pod" for the suspect one, and by: "node" if many are affected. Why a pod restarted is only in the cluster events: search their service with cls() if services() lists one.
+7. Check. Compare with a period before the incident. An error that was as common then is not the cause.
 
 Do steps that don't depend on each other in one script, with Promise.all. Return groups and counts first, and full rows only for the few that matter.
 
 When you answer:
 - Start with the finding, then the evidence: service, time in WIB, trace ID, count and message.
-- Keep what the logs show apart from what you conclude. Only the same trace ID proves that two errors belong together. The same time doesn't.
+- Keep what the logs show apart from what you conclude. Only the same trace ID proves that two errors belong together. The same time doesn't, also not for a metric and an error.
 - Pass on every warning that affects the finding. Missing or partial data is not "no errors".
 - If the logs don't show the cause, say so and name the next thing to check.
 
@@ -171,6 +176,7 @@ export async function serve(options: Options) {
         trend: search(readTrend),
         trace: search(readTrace),
         around: search(readAround),
+        tke: search(readTke),
         // A search made directly has to be as honest as one made by cls.
         tencent: async (written: unknown) => {
           const call = withCql(written);

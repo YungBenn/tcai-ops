@@ -57,14 +57,27 @@ async function run(script: string) {
 
 test("the tool description names every function", async () => {
   const { tools } = await client.listTools();
-  for (const name of ["services(", "trend(", "trace(", "around(", "group:"]) {
+  for (const name of [
+    "services(",
+    "trend(",
+    "trace(",
+    "around(",
+    "group:",
+    "tke(",
+  ]) {
     expect(tools[0]?.description).toContain(name);
   }
 });
 
 test("the server tells Claude how to investigate, within Claude Code's limit", () => {
   const instructions = client.getInstructions() ?? "";
-  for (const name of ["services()", "trend()", "group: true", "trace()"]) {
+  for (const name of [
+    "services()",
+    "trend()",
+    "group: true",
+    "trace()",
+    "tke()",
+  ]) {
     expect(instructions).toContain(name);
   }
   expect(instructions).toContain("around(");

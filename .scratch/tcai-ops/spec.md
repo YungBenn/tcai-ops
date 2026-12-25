@@ -81,6 +81,11 @@ The first version proves one path end to end: find gateway errors in IT API, fin
 44. As an L2 engineer, I want call records deleted after 30 days, so that they don't pile up.
 45. As the maintainer, I want no company names, topic IDs or secrets in the repo, so that it is safe to move between machines.
 
+### Checking the infrastructure
+
+46. As an L2 engineer, I want to see which workloads, pods and nodes use the most memory and CPU, so that I can tell an infrastructure problem from an application error.
+47. As an L2 engineer, I want to see restarts and node health, so that I can explain gaps and timeouts in the logs.
+
 ## Implementation Decisions
 
 ### Shape
@@ -102,6 +107,7 @@ The first version proves one path end to end: find gateway errors in IT API, fin
 - `trend`: counts the matching logs over time.
 - `trace`: finds one trace ID in every service that shares it with the gateway.
 - `around`: returns the lines logged just before and after a row.
+- `tke`: gives peak memory and CPU, and restarts, for each workload, pod or node of the clusters in an account. The metrics come from Tencent's monitoring API, not from Kubernetes itself.
 - `tencent`: takes an allowlisted action, its parameters and an account. The account is required.
 - Nothing else is available: no files, no network, no environment variables.
 - A script is stopped after 60 seconds, including time spent waiting, or at 256 MB of memory.
@@ -126,12 +132,14 @@ The first version proves one path end to end: find gateway errors in IT API, fin
 
 - The allowlist is a committed file, generated from Tencent's API spec and reviewed by hand (ADR 0002). It also holds each action's parameters, which are checked before sending.
 - The first allowlist: `cls.SearchLog`, `cls.DescribeLogContext`, `cls.DescribeLogHistogram`, `cls.DescribeTopics`.
+- Added for TKE on 2026-12-25: `monitor.DescribeStatisticData`, `tke.DescribeClusters`, `tke.DescribeClusterStatus`, `tke.DescribeClusterInstances`, `tke.DescribeLogSwitches`. The TKE actions that return a kubeconfig, password or token stay off the list.
 - `cam.GetUserAppId` is used only when saving a key, to get its account ID. `sts.GetCallerIdentity` refuses the type of key CloudShell gives. Scripts can't call it.
 - Keys stay in the guard and are re-read on every call. The sandbox never sees them.
 
 ### Masking
 
 - Stand-ins replace customer identifiers before the script sees a response (ADR 0003).
+- The startup scripts of a node are removed, because they can hold passwords and Tencent returns them in base64.
 - When unsure, mask. A 16-digit order ID may show as a stand-in, but still matches across accounts.
 - The table from stand-in to real value lives in memory for the session only. There is no command to reveal a real value; the trace ID leads to the original in the CLS console.
 - Using a stand-in from an earlier session returns an error that says so, rather than an empty result.
@@ -181,8 +189,8 @@ Checked by hand, because they fall outside the seam: saving a key at the hidden 
 ## Out of Scope
 
 - Any write action, permanently.
-- `kubectl`. Its login and permissions work differently, so it needs its own design round.
-- Metrics, APM, alarms, databases and all other products.
+- `kubectl`. Its login and permissions work differently, so it needs its own design round. Until then, a pod's spec and the reason of its last restart can't be read, except from cluster events that are saved to CLS.
+- Metrics other than TKE's, APM, alarms, databases and all other products.
 - IT ESS, until it is first needed.
 - "Likely" matching by customer or order ID, and "Possible" matching by path and time.
 - Ready-made scripts for RCA, SVA checks and shift handover.
@@ -190,7 +198,7 @@ Checked by hand, because they fall outside the seam: saving a key at the hidden 
 - A command that reveals the real value behind a stand-in.
 - Protection against a deliberately hostile agent. That needs a read-only key from the cloud admin.
 
-Planned order after this version: metrics, `kubectl` and APM, then the remaining products.
+Planned order after this version: metrics (TKE's are done), `kubectl` and APM, then the remaining products.
 
 ## Further Notes
 

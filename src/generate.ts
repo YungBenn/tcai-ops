@@ -6,7 +6,7 @@ import { parseArgs } from "node:util";
 const USAGE =
   "Usage: bun run allowlist <spec folder> [product.Action@YYYY-MM-DD ...]";
 const SECRET =
-  /password|passwd|pwd|secret|token|private_?key|access_?key|credential|kubeconfig/i;
+  /password|passwd|pwd|secret|token|private_?key|access_?key|credential|kubeconfig|user_?script/i;
 const READ_NAME = /^(Describe|Get|List|Search|Query|Inquire|Inquiry|Check)/;
 const WRITE_WORD =
   /\b(add|appl(y|ie)|bind|creat|delet|destroy|disabl|enabl|execut|modif|reboot|remov|renew|reset|restart|send|set|start|stop|switch|terminat|unbind|updat|upload)(e?s|e|e?d|y)?\b/i;

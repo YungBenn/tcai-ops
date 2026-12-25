@@ -164,5 +164,188 @@
       },
       "additionalProperties": false
     }
+  },
+  "monitor.DescribeStatisticData": {
+    "version": "2018-07-24",
+    "params": {
+      "type": "object",
+      "properties": {
+        "Module": {
+          "type": "string"
+        },
+        "Namespace": {
+          "type": "string"
+        },
+        "MetricNames": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "Conditions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "Key": {
+                "type": "string"
+              },
+              "Operator": {
+                "type": "string"
+              },
+              "Value": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": ["Key", "Operator", "Value"],
+            "additionalProperties": false
+          }
+        },
+        "Period": {
+          "type": "integer"
+        },
+        "StartTime": {
+          "type": "string"
+        },
+        "EndTime": {
+          "type": "string"
+        },
+        "GroupBys": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": ["Module", "Namespace", "MetricNames"],
+      "additionalProperties": false
+    }
+  },
+  "tke.DescribeClusters": {
+    "version": "2018-05-25",
+    "params": {
+      "type": "object",
+      "properties": {
+        "ClusterIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "Offset": {
+          "type": "integer"
+        },
+        "Limit": {
+          "type": "integer"
+        },
+        "Filters": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "Name": {
+                "type": "string"
+              },
+              "Values": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": ["Name", "Values"],
+            "additionalProperties": false
+          }
+        },
+        "ClusterType": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "tke.DescribeClusterStatus": {
+    "version": "2018-05-25",
+    "params": {
+      "type": "object",
+      "properties": {
+        "ClusterIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "tke.DescribeClusterInstances": {
+    "version": "2018-05-25",
+    "params": {
+      "type": "object",
+      "properties": {
+        "ClusterId": {
+          "type": "string"
+        },
+        "Offset": {
+          "type": "integer"
+        },
+        "Limit": {
+          "type": "integer"
+        },
+        "InstanceIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "InstanceRole": {
+          "type": "string"
+        },
+        "Filters": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "Name": {
+                "type": "string"
+              },
+              "Values": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": ["Name", "Values"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["ClusterId"],
+      "additionalProperties": false
+    }
+  },
+  "tke.DescribeLogSwitches": {
+    "version": "2018-05-25",
+    "params": {
+      "type": "object",
+      "properties": {
+        "ClusterIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "ClusterType": {
+          "type": "string"
+        }
+      },
+      "required": ["ClusterIds"],
+      "additionalProperties": false
+    }
   }
 }
