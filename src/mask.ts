@@ -20,7 +20,7 @@ const REMOVED = "[removed]";
 // in base64, where no pattern finds them. So it is removed as a whole.
 
 const SECRET_NAME =
-  /pass[-_ ]?(?:word|wd|phrase|code)|pwd|kata[-_]?sandi|secret|token|cookie|credential|authorization|(?:api|access|private|encryption|signing|auth|client|app|master|session)[-_. ]?key|(?:jsession|phpsess)[-_]?id|user[-_]?script|(?:^|[^a-z])(?:pin|otp|jwt|csrf|puk|cvv)(?:$|[^a-z])|(?:^|[^a-z])(?:auth|pass)$/;
+  /pass[-_ ]?(?:word|wd|phrase|code)|pwd|kata[-_]?sandi|secret|token|cookie|credential|authorization|(?:api|access|private|encryption|signing|auth|client|app|master|session)[-_. ]?key|(?:jsession|phpsess)[-_]?id|user[-_]?script|(?:^|[^a-z])(?:(?:m|u|user)?pin|pincode|otp|jwt|csrf|puk|cvv)(?:$|[^a-z])|(?:^|[^a-z])(?:auth|pass)$/;
 
 const isSecret = (name: string) =>
   SECRET_NAME.test(
@@ -58,9 +58,9 @@ const removeKnownSecrets = (text: string) =>
       /\b(?:[Bb]earer|BEARER|[Bb]asic|BASIC)\s+(?=\S*[A-Z\d])[\w.~+/=-]{8,}/g,
       REMOVED,
     )
-    // On a command line, as in --password x.
+    // On a command line, as in --password x or --db-password x.
     .replace(
-      /(--(?:password|secret|token|api-?key) +)(?:"[^"]*"?|'[^']*'?|[^\s-]\S*)/gi,
+      /((?:(?<![\w-])--[\w-]*-|--)(?:password|secret|token|api-?key) +)(?:"[^"]*"?|'[^']*'?|[^\s-]\S*)/gi,
       `$1${REMOVED}`,
     )
     // A JWT. Every word with a dot is read once, which stays fast.
@@ -123,12 +123,13 @@ const DOTTED_PHONE = [
 const IDENTIFIER = new RegExp(
   [
     // First, because it can start with a date or a UUID. An address that is only
-    // a number is handled as that number.
-    String.raw`(?<email>(?<![\p{L}\p{N}_.+-])(?!\+?\d+(?:@|%40))[\p{L}\p{N}_.+-]+(?:@|%40)(?:[\p{L}\p{N}-]+\.)+[\p{L}\p{N}-]{2,})`,
+    // a number is handled as that number. It can follow a URL-encoded character,
+    // and %2B is the + in it.
+    String.raw`(?<email>(?:(?<=%(?!2B)[0-7][\da-f])|(?<![\p{L}\p{N}_.+-])(?!(?<=%)[0-7][\da-f]))(?!(?:\+|%2B)?\d+(?:@|%40))(?:[\p{L}\p{N}_.+-]|%2B)+(?:@|%40)(?:[\p{L}\p{N}-]+\.)+[\p{L}\p{N}-]{2,})`,
     // Left intact: UUIDs, trace and span IDs, and dates.
     String.raw`(?<intact>[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}`,
     String.raw`(?<![\da-z])[\da-f]{2}-[\da-f]{32}-[\da-f]{16}-[\da-f]{2}(?![\da-z])`,
-    String.raw`(?:(?<=%[\da-f]{2})|(?<![\da-z%])(?<!%[\da-f]))(?:[\da-f]{32}|(?=\d*[a-f])[\da-f]{16,})(?![\da-z])`,
+    String.raw`(?:(?<=%[\da-f]{2})|(?<![\da-z%])(?<!%[\da-f]))(?:[\da-f]{32}|(?=\d*[a-f])(?!(?:89\d{16,18}|\d{15})f(?![\da-z]))[\da-f]{16,})(?![\da-z])`,
     String.raw`(?<!\d)(?:19|20)\d\d-[01]\d-[0-3]\d(?!\d))`,
     // Written in one piece, then with one kind of separator, then with any. The
     // order keeps a number that follows the phone number out of it.
@@ -139,9 +140,10 @@ const IDENTIFIER = new RegExp(
     BARE_LANDLINE,
     DOTTED_PHONE,
     String.raw`\+[1-9](?:[ -]?\d){7,14}(?!\d)))`,
-    String.raw`(?<iccid>${START}89\d{16,18}(?!\d))`,
+    // A SIM card pads these two with an F.
+    String.raw`(?<iccid>${START}89\d{16,18}(?!\d)(?:f(?![\da-z]))?)`,
     String.raw`(?<nik>${START}(?:\d{16}|(?!(?:\d{4}[ -]){2,3}08\d\d[ -]\d{3,4}[ -]\d{3})\d{4}(?:[ -]\d{4}){3})(?!\d))`,
-    String.raw`(?<imsi>${START}\d{15}(?!\d))`,
+    String.raw`(?<imsi>${START}\d{15}(?!\d)(?:f(?![\da-z]))?)`,
     String.raw`(?<numeric>(?<!\d)\+?\d+(?:@|%40)(?:[\p{L}\p{N}-]+\.)+[\p{L}\p{N}-]{2,})`,
   ].join("|"),
   "giu",
@@ -158,13 +160,49 @@ const looksLikeId = (value: string) =>
 
 /** One way of writing each identifier, so that it always gets one stand-in. */
 function normalize(type: string, found: string) {
-  if (type === "email") return found.replace("%40", "@").toLowerCase();
+  if (type === "email")
+    return found.replace("%40", "@").replace(/%2B/gi, "+").toLowerCase();
   const digits = found.replace(/\D/g, "");
   if (type !== "phone") return digits;
   // 812... for a mobile number, and 6221... for a landline.
   return digits
     .replace(/^(?:(?:00)?620?|0)(?=8)/, "")
     .replace(/^(?:(?:00)?620?|0)(?=[2-79])/, "62");
+}
+
+// ---- Fields inside a URL-encoded value, such as ?next=%2Fa%3Fpassword%3Dx ----
+
+const ENCODED_NAME = new RegExp(
+  [
+    String.raw`(?:(?<=%[\da-f]{2})|(?<![\p{L}\p{N}_.%-]))([\p{L}\p{N}_.-]+)`,
+    String.raw`(?:%(?:25)*(?:5C|22|27|5D))*(?:%(?:25)*20|\+)*%((?:25)*)(?:3D|3A)(?:%(?:25)*20|\+)*`,
+  ].join(""),
+  "giu",
+);
+/**
+ * The value: up to its own closing quote, an encoded "&" or the "," before the
+ * next JSON name. `level` has a 25 for each extra time that it was encoded.
+ */
+const encodedValue = (level: string) => {
+  const char = String.raw`[^\s&"<>\\|,;]`;
+  const [slash, quote, and, comma] = ["5C", "22", "26", "2C"].map(
+    (code) => `%${level}${code}`,
+  );
+  return new RegExp(
+    [
+      `((?:${slash})*${quote})((?:(?!\\1)(?:${slash}(?:${slash}|${quote})|${char}))*)`,
+      `()((?:(?!${and}|${comma}${quote})${char})+)`,
+    ].join("|"),
+    "iuy",
+  );
+};
+
+function decoded(value: string) {
+  try {
+    return decodeURIComponent(value.replaceAll("+", " "));
+  } catch {
+    return value;
+  }
 }
 
 // ---- Field names inside text, such as password=x, "nik": 1 or <pin>1</pin> ----
@@ -206,6 +244,7 @@ const VALUES = {
   authorization: sticky(
     String.raw`(?:Digest|OAuth|[\w-]+-HMAC[\w-]*)\b[^\n\t]*|(?:(?:[A-Z][\w-]*|bearer|basic|token) +)?${SECRET}`,
   ),
+  label: sticky(String.raw`\\*["']?(${CHAR}{1,100})`),
   traceId: sticky(
     String.raw`(\\*["']|)([\da-f-]{16,}|[\dA-F-]{16,})\1(?![\p{L}\p{N}_.@%+-])`,
   ),
@@ -323,11 +362,17 @@ type Parent = {
   types: string[];
   /** The bracket that ends it. */
   close?: string;
+  /** The names in { Key: "password", Value: "x" }, until their value is read. */
+  labels: string[];
 };
 
 /** The end is enough to compare with, and keeps deeply nested data fast. */
 const joinPath = (path: string, name: string) =>
   (path ? `${path}.${name}` : name).slice(-300);
+
+/** A field that names the field whose value comes next to it. */
+const LABEL = /^(?:key|name|keyname|field|header)$/i;
+const LABELLED = /^values?$/i;
 
 // ---- Rules for one call ----
 
@@ -501,6 +546,12 @@ function maskWith(secret: string, rules: Rules, seen: Seen) {
       return "intact";
   }
 
+  const classifyLabel = (label: string, path: string) =>
+    classify(label, joinPath(path, label), () => "");
+  /** The name of a labelled value: the one that has to be hidden, if any. */
+  const labelOf = (labels: string[], path: string) =>
+    labels.find((label) => classifyLabel(label, path)) ?? labels[0];
+
   /**
    * Whether this is the service's own trace ID. Only for a field of the log
    * itself, because the same name can mean something else deeper in or in text.
@@ -512,9 +563,37 @@ function maskWith(secret: string, rules: Rules, seen: Seen) {
 
   const text = (input: string, path = "") => hide(maskText(input, path));
 
+  function encodedFields(input: string) {
+    let output = "";
+    let done = 0;
+    ENCODED_NAME.lastIndex = 0;
+    for (let at = ENCODED_NAME.exec(input); at; at = ENCODED_NAME.exec(input)) {
+      const [, name = "", level = ""] = at;
+      const kind = classify(name, name, () => "");
+      if (!kind) continue;
+      const pattern = encodedValue(level);
+      pattern.lastIndex = ENCODED_NAME.lastIndex;
+      const found = pattern.exec(input);
+      const value = found?.[2] ?? found?.[4];
+      if (!found || !value) continue;
+      output +=
+        input.slice(done, found.index) +
+        (found[1] ?? "") +
+        (kind === "secret" ? REMOVED : wholeValue(decoded(value)));
+      done = pattern.lastIndex;
+      ENCODED_NAME.lastIndex = done;
+    }
+    return output + input.slice(done);
+  }
+
   /** `path` is the field that holds the text. */
   function maskText(input: string, path = ""): string {
-    const whole = removeKnownSecrets(input);
+    // Go and others write some characters of JSON as \u0026.
+    const plain = input.replace(/\\u00(2[267]|3[acde])/gi, (_, code) => {
+      const char = String.fromCharCode(Number.parseInt(code, 16));
+      return /["']/.test(char) ? `\\${char}` : char;
+    });
+    const whole = encodedFields(removeKnownSecrets(plain));
     let output = "";
     let done = 0;
 
@@ -576,7 +655,7 @@ function maskWith(secret: string, rules: Rules, seen: Seen) {
     // ponytail: the last field name before a bracket counts as its parent, so
     // "calling api: timeout {"key":"order-1"}" loses order-1 as if it were api.key.
     const parents: Parent[] = [];
-    const root: Parent = { path, types: [] };
+    const root: Parent = { path, types: [], labels: [] };
     let parent = root;
     // Kept until it is passed, so that the text is searched only once.
     let bracket = match(NESTING, 0);
@@ -590,7 +669,12 @@ function maskWith(secret: string, rules: Rules, seen: Seen) {
           const types = type
             ? [...parent.types, type.replaceAll("$", ".")].slice(-4)
             : parent.types;
-          parents.push({ path: parent.path, types, close: CLOSES[open] });
+          parents.push({
+            path: parent.path,
+            types,
+            close: CLOSES[open],
+            labels: [],
+          });
         } else if (bracket[2] === undefined) {
           parents.pop();
           parent = parents.at(-1) ?? root;
@@ -608,18 +692,23 @@ function maskWith(secret: string, rules: Rules, seen: Seen) {
       const field = {
         path: joinPath(inside.path, name),
         types: inside.types.map((type) => joinPath(type, name)),
+        labels: [],
       };
       const id = () => (tag ? null : match(VALUES.traceId, start));
       // The value is only read when the name asks for it, to stay fast.
-      const kind = classify(
-        name,
-        field.path,
-        () => id()?.[2] ?? "",
-        field.types,
-      );
+      let kind = classify(name, field.path, () => id()?.[2] ?? "", field.types);
+      let label = name;
+      if (LABEL.test(name)) {
+        const written = match(VALUES.label, start)?.[1];
+        if (written) inside.labels.push(written);
+      } else if (LABELLED.test(name) && !kind) {
+        label = labelOf(inside.labels, inside.path) ?? name;
+        if (label !== name) kind = classifyLabel(label, inside.path);
+        inside.labels = [];
+      }
       let end = start;
       if (kind === "intact") end += id()?.[0].length ?? 0;
-      else if (kind && !tag) end = endOfValue(kind, name, at.index, start);
+      else if (kind && !tag) end = endOfValue(kind, label, at.index, start);
       else if (kind && !at[0].endsWith("/>")) end = endOfElement(name, start);
 
       const found = whole.slice(start, end);
@@ -685,17 +774,16 @@ function maskWith(secret: string, rules: Rules, seen: Seen) {
 
     const entries = Object.entries(value);
     // A field can also be written as { Key: "password", Value: "x" }.
-    const label = entries.find(
-      ([key, item]) =>
-        /^(?:key|name|keyname|field|header)$/i.test(key) &&
-        typeof item === "string",
-    )?.[1] as string | undefined;
+    const labels = entries.flatMap(([key, item]) =>
+      LABEL.test(key) && typeof item === "string" ? [item] : [],
+    );
+    const label = labelOf(labels, path);
     return Object.fromEntries(
       entries.map(([key, item]) => {
         if (!inLog && TENCENT_FIELDS.has(key) && typeof item !== "object") {
           return [key, item];
         }
-        const labelled = label && /^values?$/i.test(key);
+        const labelled = label && LABELLED.test(key);
         const field = labelled ? label : key;
         return [
           text(key),

@@ -228,6 +228,19 @@ test("the real value stays hidden where masking alone would miss it", async () =
   expect(failed.text).not.toMatch(/budi|san/i);
 });
 
+test("a long run of escapes doesn't show or slow down a real value", async () => {
+  const customer = await standInFor({ customer: "Budi Santoso" });
+  for (const written of ["\\\\n", "\\\\u000a"]) {
+    const noise = `Budi${written.repeat(40)}`;
+    answerWith(() =>
+      found({ msg: `${noise}zz then Budi${written}Santoso called` }),
+    );
+    const { text } = await cls(`n:${customer}`);
+    expect(text).toContain(`zz then ${customer} called`);
+    expect(text).not.toContain("Santoso");
+  }
+});
+
 test("a stand-in from an earlier session is refused, and none is saved", async () => {
   const phone = await standInFor({ msg: "081234567890" });
   await cls(`a:${phone}`);

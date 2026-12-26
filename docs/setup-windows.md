@@ -222,6 +222,7 @@ Masking works by patterns and field names, so some values can still show. For th
 - SQL can return an identifier in pieces, such as `substr(msisdn,1,6), substr(msisdn,7)`, which no pattern finds. This stays allowed, because the guard prevents mistakes, not a hostile agent.* SQL that names a field under `"mask"` is refused.
 - SQL that returns a whole object under another name can show a secret inside it: after `select api as x`, the secret `api.key` is only `x.key`.* With `api.key` under `"mask"`, SQL that names `api` is refused.
 - In text, the last field name before a bracket counts as the one it belongs to. `calling api: timeout {"key":"order-1"}` loses `order-1`, as if it were `api.key`.
+- In text that isn't valid JSON, a field written as `{name=password, value=x}` is only recognised when the name comes before the value.*
 - A script stuck inside one built-in call on a huge sparse array can't be stopped at 60 seconds. Restart Claude Code.
 - Stand-ins from an earlier Claude Code session are refused. Rerun the query that showed them.
 

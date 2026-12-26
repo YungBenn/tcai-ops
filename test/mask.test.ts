@@ -110,6 +110,7 @@ test.each([
   "%2B6281234567890",
   "%226281234567890%22",
   "0812 3456 7890 5 times",
+  "%7B%22to%22%3A%2281234567890%22%7D",
   "0812-3456-7890 200 OK",
   "081234567890 200 OK",
   "081234567890 081234567890",
@@ -165,6 +166,37 @@ test.each([
   expect(await seenText(`to ${email}, ok`)).toMatch(/^to email_[a-p]{16}, ok$/);
 });
 
+test.each([
+  "budi@example.com",
+  "/r?u=%2Fcb%3Femail%3Dbudi%40example.com",
+  "%22budi%40example.com%22",
+  "100%budi@example.com",
+])("the email in %s gets the same stand-in", async (written) => {
+  const standIn = await seenText("budi@example.com");
+  expect(standIn).toMatch(/^email_[a-p]{16}$/);
+  const text = await seenText(`to=${written};`);
+  expect(text).toContain(standIn);
+  expect(text).not.toContain("budi");
+});
+
+test("an encoded + in an email is part of the address", async () => {
+  expect(await seenText("budi%2Btag%40example.com")).toBe(
+    await seenText("budi+tag@example.com"),
+  );
+});
+
+test.each([
+  ["iccid", "8962101234567890123"],
+  ["imsi", "510101234567890"],
+])("an %s padded with F gets the same stand-in", async (type, value) => {
+  const standIn = await seenText(value);
+  expect(standIn).toStartWith(`${type}_`);
+  for (const padded of [`${value}F`, `${value}f`]) {
+    expect(await seenText(`sim ${padded} ok`)).toBe(`sim ${standIn} ok`);
+    expect(await seen({ sim: padded })).toEqual({ sim: standIn });
+  }
+});
+
 test("1 MB of hostile text is masked quickly", async () => {
   for (const part of [
     "8",
@@ -212,6 +244,15 @@ test("1 MB of hostile text is masked quickly", async () => {
     "Customer(name=B, ",
     "20261223 0",
     "62 21 ",
+    "a%2B",
+    "%22a%22%3A",
+    "a%3D",
+    "password%3D%22a",
+    "%25",
+    "\\u0022",
+    "--a-",
+    "name=a ",
+    'name="a" value=',
   ]) {
     answerWith(() => found({ msg: part.repeat(1_000_000 / part.length) }));
     const { text, isError } = await execute(
@@ -306,15 +347,20 @@ test("secrets are removed by field name", async () => {
     "Set-Cookie": ["sid=hunter2"],
     Authorization: "hunter2",
     otpCode: 123456,
+    mpin: 123456,
+    userpin: "123456",
+    pincode: "123456",
     credentials: { user: "hunter2" },
   };
   const log = await seen({
     ...secrets,
     nested: JSON.stringify({ deep: secrets }),
     headers: [{ name: "Cookie", value: "sid=hunter2" }],
+    errors: [{ name: "Invalid", field: "password", value: "hunter2" }],
     tokenValid: true,
     author: "me",
     mapping: "x",
+    shipping: "x",
   });
   for (const name of Object.keys(secrets)) expect(log[name]).toBe("[removed]");
   expect(JSON.stringify(log)).not.toMatch(/hunter2|123456/);
@@ -345,7 +391,55 @@ test.each([
   ],
   ["jwt eyJhbGciOi.hunter2.hunter2 end", "jwt [removed] end"],
   ["mysql --password hunter2 -h x", "mysql --password [removed] -h x"],
+  ["mysql --db-password hunter2 -h x", "mysql --db-password [removed] -h x"],
+  ["run --access-token hunter2 -h x", "run --access-token [removed] -h x"],
   ["user=ann pass=hunter2", "user=ann pass=[removed]"],
+  [
+    "/r?u=%2Flogin%3Fuser%3Dann%26password%3Dhunter2&n=1",
+    "/r?u=%2Flogin%3Fuser%3Dann%26password%3D[removed]&n=1",
+  ],
+  [
+    "body=%7B%22password%22%3A%22hunter2%22%2C%22n%22%3A1%7D",
+    "body=%7B%22password%22%3A%22[removed]%22%2C%22n%22%3A1%7D",
+  ],
+  [
+    "u=next%3D%252Fa%253Fpassword%253Dhunter2%2526n%253D1",
+    "u=next%3D%252Fa%253Fpassword%253D[removed]%2526n%253D1",
+  ],
+  [
+    "q=%7B%22a%22%3A%7B%22password%22%3A%22hun%5C%22ter2%22%7D%7D",
+    "q=%7B%22a%22%3A%7B%22password%22%3A%22[removed]%22%7D%7D",
+  ],
+  [
+    "- name: DB_PASSWORD\n  value: hunter2",
+    "- name: DB_PASSWORD\n  value: [removed]",
+  ],
+  ["q=caf%E9%26token%3Dhunter2", "q=caf%E9%26token%3D[removed]"],
+  [
+    `got {\\u0022password\\u0022:\\u0022hunter2\\u0022,\\u0022n\\u0022:1}`,
+    `got {\\"password\\":\\"[removed]\\",\\"n\\":1}`,
+  ],
+  ["got password\\u003dhunter2\\u0026n=1", "got password=[removed]&n=1"],
+  [
+    `sent [{"name":"Cookie","value":"sid=hunter2"},{"name":"Host","value":"x"}]`,
+    `sent [{"name":"Cookie","value":"[removed]"},{"name":"Host","value":"x"}]`,
+  ],
+  [
+    `sent {\\"name\\":\\"Cookie\\",\\"value\\":\\"sid=hunter2\\"}`,
+    `sent {\\"name\\":\\"Cookie\\",\\"value\\":\\"[removed]\\"}`,
+  ],
+  [
+    "sent [{name=password, value=hunter2}, {name=retries, value=3}]",
+    "sent [{name=password, value=[removed]}, {name=retries, value=3}]",
+  ],
+  [
+    `<add key="password" value="hunter2"/><add key="retries" value="3"/>`,
+    `<add key="password" value="[removed]"/><add key="retries" value="3"/>`,
+  ],
+  [
+    "<name>password</name><value>hunter2</value><n>1</n>",
+    "<name>password</name><value>[removed]</value><n>1</n>",
+  ],
   ["basic authentication failed", "basic authentication failed"],
   ["password=Xk9,hunter2", "password=[removed]"],
   ["password=Xk9&|;)hunter2, user=ann", "password=[removed], user=ann"],
@@ -457,6 +551,9 @@ test("extra fields of the service map become stand-ins", async () => {
   expect(masked.msg).toBe(
     `saved customerName=${masked.customerName} status=ok`,
   );
+  expect(
+    await seenText("/r?u=%2Fa%3FcustomerName%3DBudi%20Santoso%26n%3D1"),
+  ).toBe(`/r?u=%2Fa%3FcustomerName%3D${masked.customerName}%26n%3D1`);
   // A phone number in an extra field still matches elsewhere.
   expect((await seen({ customerName: "081234567890" })).customerName).toBe(
     await seenText("+6281234567890"),
@@ -716,6 +813,15 @@ test("ordinary log lines don't change", async () => {
   expect(await seenAll(ORDINARY)).toEqual(ORDINARY);
 });
 
+test("pairs, URL-encoded fields and options without a secret stay as they are", async () => {
+  const lines = [
+    `retry {"name":"attempts","value":"3"} for {"key":"region","value":"west"}`,
+    "/r?u=%2Forders%3Fpage%3D2%26sort%3Dname&n=1",
+    "run --dry-run now --keep-going yes",
+  ];
+  expect(await seenAll(lines)).toEqual(lines);
+});
+
 test("customer data and secrets don't survive in the same lines", async () => {
   const planted: [string, RegExp][] = [
     ["081234567890", /34567890/],
@@ -779,7 +885,8 @@ test.each([
   const shown = await seenText(text);
   expect(shown).toEndWith(rest);
   expect(shown).toMatch(/\[removed\]|masked_/);
-  expect(shown).not.toMatch(/abc|Budi/i);
+  // The letters of a stand-in can spell abc.
+  expect(shown.replace(/masked_[a-p]{16}/, "")).not.toMatch(/abc|Budi/i);
 });
 
 test.each([
