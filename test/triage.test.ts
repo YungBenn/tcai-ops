@@ -197,6 +197,48 @@ test("group doesn't take an ID or an amount for an HTTP status", async () => {
   ]);
 });
 
+test("group keeps apart the statuses in JSON and in extra fields", async () => {
+  const messages = [
+    `{"status":502,"ms":12}`,
+    `{"status":404,"ms":7}`,
+    "status:502 errorCode: 503",
+    "status:404 errorCode: 503",
+  ];
+  answerWith(() => found(messages.map((msg) => log({ msg }))));
+  const inText = await run(`return cls({ service: "orders", group: true })`);
+  expect(
+    inText.value.map(({ message }: { message: string }) => message),
+  ).toEqual([
+    `{"status":502,"ms":*}`,
+    `{"status":404,"ms":*}`,
+    "status:502 errorCode: 503",
+    "status:404 errorCode: 503",
+  ]);
+
+  const statuses = [499, "200", 520, 200].map((status) =>
+    log({ msg: "x", http: { status }, took: status }),
+  );
+  answerWith(() => found(statuses));
+  const { value } = await run(
+    `return cls({ service: "orders", fields: ["http.status", "took"], group: true })`,
+  );
+  expect(value).toMatchObject([
+    { count: 2, fields: { "http.status": "200", took: "*" } },
+    { count: 1, fields: { "http.status": "499", took: "*" } },
+    { count: 1, fields: { "http.status": "520", took: "*" } },
+  ]);
+});
+
+test("group compares long messages after their IDs are left out", async () => {
+  const messages = [7, 123456789].map(
+    (id) => `order ${id} failed ${"x".repeat(400)}`,
+  );
+  answerWith(() => found(messages.map((msg) => log({ msg }))));
+  const { value } = await run(`return cls({ service: "orders", group: true })`);
+  expect(value).toMatchObject([{ count: 2 }]);
+  expect(value[0].message).toHaveLength(300);
+});
+
 test("groups of only part of the logs say so", async () => {
   answerWith(() => ({ Results: [log({ msg: "a" })], ListOver: false }));
   const { warnings } = await run(
@@ -252,6 +294,17 @@ test("trend counts the matching logs over time, in WIB", async () => {
     Interval: MINUTE / 2,
   });
   expect(body.To - body.From).toBe(30 * MINUTE);
+});
+
+test("trend warns when it counts nothing for a field that isn't in the map", async () => {
+  const trend = (query: string, Count: number) => {
+    answerWith(() => ({ HistogramInfos: [{ BTime: TIME, Count }] }));
+    return run(`return trend({ service: "orders", query: "${query}" })`);
+  };
+  const { warnings } = await trend("levle:ERROR", 0);
+  expect(warnings).toContain("doesn't list the searched field levle");
+  expect((await trend("levle:ERROR", 1)).warnings).toBe("");
+  expect((await trend("level:ERROR", 0)).warnings).toBe("");
 });
 
 test.each([

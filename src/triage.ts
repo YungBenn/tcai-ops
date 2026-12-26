@@ -11,6 +11,7 @@ import {
   readService,
   rowReader,
   UNITS,
+  warnUnmapped,
 } from "./cls.ts";
 import { check } from "./guard.ts";
 import { clock, WIB } from "./records.ts";
@@ -60,7 +61,10 @@ export async function readTrend(input: unknown, run: Run) {
       `An interval of ${call.interval} gives more than ${MAX_COUNTS} counts. Use a longer one, or a shorter period.`,
     );
   }
-  const { account, topicId } = await readService(run.folder, call.service);
+  const { account, topicId, fields } = await readService(
+    run.folder,
+    call.service,
+  );
   const found = (await run.tencent({
     action: "cls.DescribeLogHistogram",
     account,
@@ -73,7 +77,12 @@ export async function readTrend(input: unknown, run: Run) {
       SyntaxRule: 1, // CQL
     },
   })) as { HistogramInfos?: { BTime: number; Count: number }[] | null };
-  return (found.HistogramInfos ?? []).map(({ BTime, Count }) => ({
+  const counts = found.HistogramInfos ?? [];
+  if (counts.every(({ Count }) => Count === 0)) {
+    const { query } = call;
+    warnUnmapped({ name: call.service, fields, query, warn: run.warn });
+  }
+  return counts.map(({ BTime, Count }) => ({
     account,
     service: call.service,
     time: `${clock(BTime, WIB)}+07:00`,
