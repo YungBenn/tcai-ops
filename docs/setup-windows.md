@@ -68,7 +68,7 @@ Keys, the service map and call records are kept in `%USERPROFILE%\.config\tcai-o
 
 ### Or sign in with TCCLI
 
-TCCLI is Tencent's own command line tool. It keeps a sign-in and renews its key, so you paste nothing. It needs Python. This way is not tested on Windows yet.
+TCCLI is Tencent's own command line tool. It keeps a sign-in and renews its key, so you paste nothing. It needs Python. On 2026-12-26 the company SSO login worked for both accounts, and so did a search with it. Not confirmed yet: the browser login, that the key renews, and that the sign-in lasts 12 hours.
 
 1. Add the deny rules of step 5 first. They cover the sign-in too.
 2. Install the international version. The package called `tccli` is for the China site.
