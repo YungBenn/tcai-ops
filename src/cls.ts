@@ -114,7 +114,7 @@ export function checkSql(
 }
 
 /** The fields of a log, or none when it isn't a JSON object. */
-function readLog(text: string): Record<string, unknown> {
+export function readLog(text: string): Record<string, unknown> {
   try {
     const log = JSON.parse(text);
     return log && typeof log === "object" && !Array.isArray(log) ? log : {};

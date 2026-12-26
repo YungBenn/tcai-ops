@@ -11,7 +11,6 @@ import {
   type Keys,
   keyProblem,
   type Options,
-  PRIVATE_FOLDER,
   readKeys,
   SAVE_KEY,
   SAVE_KEY_OPTIONS,
@@ -277,9 +276,4 @@ async function writeKeys(folder: string, keys: Keys) {
       `Couldn't write the key file: ${(error as Error).message}. Nothing was saved.`,
     );
   }
-}
-
-// In the executable, import.meta.main is true in every file.
-if (import.meta.main && !Bun.isStandaloneExecutable) {
-  await saveKey(process.argv.slice(2), { folder: PRIVATE_FOLDER });
 }

@@ -1,7 +1,8 @@
 // Writes a draft service map from the log topics in each saved account:
 //   bun run draft-map
-import { mkdir, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { readLog } from "./cls.ts";
 import {
   ACCOUNTS,
   type Account,
@@ -9,7 +10,6 @@ import {
   callTencent,
   commandLine,
   type Options,
-  PRIVATE_FOLDER,
   readKeys,
   SAVE_KEY,
 } from "./guard.ts";
@@ -77,13 +77,7 @@ async function sampleRow(account: Account, TopicId: string, call: Call) {
       UseNewAnalysis: true,
     },
   })) as { Results?: { LogJson: string }[] };
-  try {
-    const row = JSON.parse(found.Results?.[0]?.LogJson ?? "{}");
-    return row && typeof row === "object" && !Array.isArray(row) ? row : {};
-  } catch {
-    // The parser's own message would quote the log, so it is dropped.
-    return {};
-  }
+  return readLog(found.Results?.[0]?.LogJson ?? "");
 }
 
 type Call = (call: unknown) => Promise<unknown>;
@@ -171,7 +165,6 @@ async function writeDraft(options: Options) {
       `Couldn't read a sample row from ${count(unsampled.length, "topic")}, so the field names are empty. First reason: ${unsampled[0]}`,
     );
   }
-  await mkdir(folder, { recursive: true, mode: 0o700 });
   await writeFile(path, `${JSON.stringify(nameServices(found), null, 2)}\n`, {
     mode: 0o600,
     flag: "wx",
@@ -188,9 +181,4 @@ export async function draftMap(options: Options) {
     console.error((error as Error).message);
     process.exitCode = 1;
   }
-}
-
-// In the executable, import.meta.main is true in every file.
-if (import.meta.main && !Bun.isStandaloneExecutable) {
-  await draftMap({ folder: PRIVATE_FOLDER });
 }
