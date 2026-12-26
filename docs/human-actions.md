@@ -4,7 +4,7 @@ Steps only the user can do. The guide is [setup-windows.md](setup-windows.md).
 
 One step is left. On 2026-12-26 the user reported that the TKE part works in a live test, and on 2026-12-24 that TCAI Ops works on the Windows work laptop. The result of each ticked check below was not reported separately.
 
-- [ ] Test the TCCLI sign-in on the Windows work laptop
+- [ ] Test the TCCLI sign-in on the Windows work laptop. Signing in with SSO and a first search worked on 2026-12-26. The later searches are left
   1. Follow "Or sign in with TCCLI" in step 4 of the guide, with `dt` first, and restart Claude Code.
   2. Ask Claude for one narrow search right away, and again after about 3, 8, 11 and 13 hours.
   3. Ask Claude to run `tccli --version`. It must be refused.
