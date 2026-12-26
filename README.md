@@ -55,13 +55,14 @@ The server also gives Claude a short guide for incidents: find the start time, g
 
 ## Commands
 
-| Command                           | What it does                                                                     |
-| --------------------------------- | -------------------------------------------------------------------------------- |
-| `bun run save-key <dt\|api>`      | Saves a CloudShell key at a hidden prompt. Run it yourself, in your own terminal |
-| `bun run draft-map`               | Drafts the service map from the log topics in each account                       |
-| `bun run check`                   | Runs the typecheck, lint and tests                                               |
-| `bun run allowlist <spec folder>` | Regenerates the allowlist. See [docs/allowlist.md](docs/allowlist.md)            |
-| `bun run build-exe`               | Builds one executable, for a laptop without Bun                                  |
+| Command                           | What it does                                                                       |
+| --------------------------------- | ---------------------------------------------------------------------------------- |
+| `bun run save-key <dt\|api>`      | Saves a CloudShell key at a hidden prompt. Run it yourself, in your own terminal   |
+| `bun run save-key dt --tccli`     | Signs in with TCCLI instead, so the key renews itself. Use `--sso` for company SSO |
+| `bun run draft-map`               | Drafts the service map from the log topics in each account                         |
+| `bun run check`                   | Runs the typecheck, lint and tests                                                 |
+| `bun run allowlist <spec folder>` | Regenerates the allowlist. See [docs/allowlist.md](docs/allowlist.md)              |
+| `bun run build-exe`               | Builds one executable, for a laptop without Bun                                    |
 
 Keys, the service map and call records are kept in `~/.config/tcai-ops`, outside this repo. Never commit them.
 

@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { credentialFile, planTccli, tccliCalls } from "./fake-tccli.ts";
 import { ROOT } from "./helpers.ts";
 
 // Longer than the 1,024 bytes a terminal accepts per line outside raw mode.
@@ -254,7 +255,15 @@ test.each([
   expect(requests).toEqual([]);
 });
 
-test.each([[[]], [["ess"]], [["dt", "fake-secret"]]])(
+test.each([
+  [[]],
+  [["ess"]],
+  [["dt", "fake-secret"]],
+  [["dt", "--tccli", "fake-secret"]],
+  [["dt", "--sso"]],
+  [["dt", "--sso", "--profile"]],
+  [["dt", "--sso", "http://example.com/login"]],
+])(
   "the arguments %j show how to use the command, without repeating them",
   async (args) => {
     const { screen, exitCode } = await run(args, []);
@@ -275,4 +284,77 @@ test("without an interactive terminal the command refuses to run", async () => {
   );
   expect(requests).toEqual([]);
   expect(await keyFile().exists()).toBe(false);
+});
+
+const LATER = Math.floor(Date.now() / 1000) + 7200;
+const signedIn = { ...SAVED, expiresAt: LATER };
+
+test("a TCCLI sign-in is saved without copying its key", async () => {
+  planTccli(folder, { login: signedIn });
+  const { screen, exitCode } = await run(["dt", "--tccli"], [YES]);
+  expect(screen).toContain("100001");
+  expect(exitCode).toBe(0);
+  expect(await keyFile().json()).toEqual({
+    dt: { tccli: "browser", accountId: "100001" },
+  });
+  expect(await Bun.file(credentialFile(folder, "dt")).json()).toEqual(signedIn);
+  expect(readdirSync(join(folder, ".tccli"))).toHaveLength(1);
+  expect(tccliCalls(folder).map((args) => args.slice(0, 2))).toEqual([
+    ["auth", "login"],
+  ]);
+  expect(requests[0]?.headers.get("x-tc-token")).toBe(TOKEN);
+});
+
+test("a company SSO sign-in sets the login URL first", async () => {
+  planTccli(folder, { login: signedIn });
+  const url = "https://example.com/x/login";
+  const { exitCode } = await run(["dt", "--sso", url], [YES]);
+  expect(exitCode).toBe(0);
+  expect((await keyFile().json()).dt.tccli).toBe("sso");
+  const [configure, login] = tccliCalls(folder);
+  expect(configure?.slice(0, 4)).toEqual(["sso", "configure", "--url", url]);
+  expect(login?.slice(0, 2)).toEqual(["sso", "login"]);
+});
+
+test("a TCCLI sign-in that didn't finish saves nothing", async () => {
+  planTccli(folder, {});
+  const { screen, exitCode } = await run(["dt", "--tccli"], []);
+  expect(screen).toContain("didn't finish");
+  expect(exitCode).toBe(1);
+  expect(requests).toEqual([]);
+  expect(await keyFile().exists()).toBe(false);
+});
+
+test.each([
+  ["another account", "999999", [] as [string, string][]],
+  ["no confirmation", "100001", [["yes", "no\r"]] as [string, string][]],
+  ["Ctrl+C", "100001", [["yes", "\x03"]] as [string, string][]],
+])(
+  "a new sign-in is dropped after %s, and the old one kept",
+  async (_, id, replies) => {
+    const old = { ...signedIn, token: "old" };
+    await Bun.write(credentialFile(folder, "dt"), JSON.stringify(old));
+    if (id === "999999") {
+      await seed({ dt: { tccli: "browser", accountId: "100001" } });
+    }
+    answer = () => ({ OwnerUin: id, RequestId: "r1" });
+    planTccli(folder, { login: signedIn });
+    const { screen, exitCode } = await run(["dt", "--tccli"], replies);
+    expect(screen).toContain("Nothing was saved");
+    expect(exitCode).toBe(1);
+    expect(await Bun.file(credentialFile(folder, "dt")).json()).toEqual(old);
+    expect(readdirSync(join(folder, ".tccli"))).toHaveLength(1);
+  },
+);
+
+test("a pasted key replaces a TCCLI sign-in, which is deleted", async () => {
+  await Bun.write(credentialFile(folder, "dt"), JSON.stringify(signedIn));
+  await seed({ dt: { tccli: "browser", accountId: "100001" } });
+  const { exitCode } = await run(["dt"], paste());
+  expect(exitCode).toBe(0);
+  expect((await keyFile().json()).dt).toEqual({
+    ...SAVED,
+    accountId: "100001",
+  });
+  expect(await Bun.file(credentialFile(folder, "dt")).exists()).toBe(false);
 });

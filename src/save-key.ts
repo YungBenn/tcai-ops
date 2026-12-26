@@ -14,9 +14,17 @@ import {
   PRIVATE_FOLDER,
   readKeys,
   SAVE_KEY,
+  SAVE_KEY_OPTIONS,
   tencentClient,
 } from "./guard.ts";
 import { RecordFailed, recorded } from "./records.ts";
+import {
+  dropNewSignIn,
+  dropSignIn,
+  keepNewSignIn,
+  type SignIn,
+  signIn,
+} from "./tccli.ts";
 
 // What `env | grep TENCENTCLOUD` prints in CloudShell. It has the token twice.
 const VARIABLES = [
@@ -39,9 +47,10 @@ const Identity = z.object({ OwnerUin: z.string().min(1) });
 export async function saveKey(args: string[], options: Options) {
   try {
     const account = ACCOUNTS.find((name) => name === args[0]);
-    if (!account || args.length !== 1) {
+    const how = readSignIn(args.slice(1));
+    if (!account || !how) {
       throw new Error(
-        `Usage: ${commandLine(SAVE_KEY)}\nThe key itself is asked for at a hidden prompt. Never pass it as an argument.`,
+        `Usage: ${commandLine(`${SAVE_KEY} ${SAVE_KEY_OPTIONS}`)}\nWithout an option, the key itself is asked for at a hidden prompt. Never pass it as an argument.`,
       );
     }
     if (!process.stdin.isTTY || !process.stdout.isTTY) {
@@ -49,14 +58,34 @@ export async function saveKey(args: string[], options: Options) {
         "Saving a key needs an interactive terminal. Run this command yourself, in your own terminal.",
       );
     }
-    await promptAndSave(account, options);
+    await promptAndSave(account, how, options);
   } catch (error) {
     console.error((error as Error).message);
     process.exitCode = 1;
   }
 }
 
-async function promptAndSave(account: Account, options: Options) {
+type How = { tccli?: SignIn; ssoUrl?: string };
+
+/** How to get the key, or undefined when the arguments are wrong. */
+function readSignIn([option, ssoUrl, ...rest]: string[]): How | undefined {
+  if (option === undefined) return {};
+  if (option === "--tccli" && ssoUrl === undefined) return { tccli: "browser" };
+  // Also keeps a value that TCCLI would read as an option away from it.
+  const isUrl = ssoUrl?.startsWith("https://") && URL.canParse(ssoUrl);
+  if (option === "--sso" && isUrl && !rest.length) {
+    return { tccli: "sso", ssoUrl };
+  }
+  return undefined;
+}
+
+async function promptAndSave(
+  account: Account,
+  { tccli, ssoUrl }: How,
+  options: Options,
+) {
+  // Before anything else reads the terminal, because TCCLI may ask questions.
+  const signedIn = tccli && (await signIn(account, ssoUrl, options));
   // Readline keeps the terminal in raw mode, so nothing typed or pasted is
   // echoed and a long token isn't cut off. Its own echo goes nowhere.
   const readline = createInterface({
@@ -66,6 +95,7 @@ async function promptAndSave(account: Account, options: Options) {
     historySize: 0,
   });
   const cancel = () => {
+    if (tccli) dropNewSignIn(options.folder, account);
     console.error("\nCancelled. Nothing was saved.");
     process.exit(1);
   };
@@ -121,6 +151,10 @@ async function promptAndSave(account: Account, options: Options) {
     }
   };
   const askKey = async () => {
+    console.log(
+      `Saving the CloudShell key for ${account}. In CloudShell run: env | grep TENCENTCLOUD
+Paste its whole output here, then press Enter. It stays hidden.`,
+    );
     const found = await readPaste();
     const values = VARIABLES.map(({ field, label, name }) => {
       const [value = "", ...others] = [...found]
@@ -143,12 +177,13 @@ async function promptAndSave(account: Account, options: Options) {
   };
 
   try {
-    console.log(
-      `Saving the CloudShell key for ${account}. In CloudShell run: env | grep TENCENTCLOUD
-Paste its whole output here, then press Enter. It stays hidden.`,
+    const key = signedIn || (await askKey());
+    const accountId = await fetchAccountId(
+      account,
+      key,
+      tccli ? "Sign in again." : "Copy a fresh key from CloudShell.",
+      options,
     );
-    const key = await askKey();
-    const accountId = await fetchAccountId(account, key, options);
     const saved = await readKeys(options.folder);
     refuseWrongAccount(saved, account, accountId);
     if (!saved[account]?.accountId) {
@@ -163,12 +198,18 @@ Paste its whole output here, then press Enter. It stays hidden.`,
     const latest = await readKeys(options.folder);
     refuseWrongAccount(latest, account, accountId);
     readline.off("close", cancel);
+    if (tccli) await keepNewSignIn(options.folder, account);
     await writeKeys(options.folder, {
       ...latest,
-      [account]: { ...key, accountId },
+      [account]: tccli ? { tccli, accountId } : { ...key, accountId },
     });
-    console.log(`Saved the key for ${account}, account ID ${accountId}.`);
+    // A pasted key replaces the sign-in, which would otherwise stay valid.
+    if (!tccli) dropSignIn(options.folder, account);
+    console.log(
+      `Saved the ${tccli ? "TCCLI sign-in" : "key"} for ${account}, account ID ${accountId}.`,
+    );
   } finally {
+    if (tccli) dropNewSignIn(options.folder, account);
     readline.off("close", cancel);
     readline.close();
   }
@@ -177,6 +218,7 @@ Paste its whole output here, then press Enter. It stays hidden.`,
 async function fetchAccountId(
   account: Account,
   key: Key,
+  refresh: string,
   { folder, fakeApi }: Options,
 ) {
   try {
@@ -193,11 +235,7 @@ async function fetchAccountId(
     }
     // Only the code is shown, because Tencent's message may repeat the key.
     const { code, message } = error as { code?: string; message: string };
-    const problem = keyProblem(
-      code,
-      account,
-      "Copy a fresh key from CloudShell.",
-    );
+    const problem = keyProblem(code, account, refresh);
     if (problem) throw new Error(`${problem} Nothing was saved.`);
     throw new Error(
       `Tencent couldn't check this key: ${code || message}. Nothing was saved.`,

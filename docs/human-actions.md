@@ -2,8 +2,13 @@
 
 Steps only the user can do. The guide is [setup-windows.md](setup-windows.md).
 
-All done. On 2026-12-26 the user reported that the TKE part works in a live test, and on 2026-12-24 that TCAI Ops works on the Windows work laptop. The result of each check below was not reported separately.
+One step is left. On 2026-12-26 the user reported that the TKE part works in a live test, and on 2026-12-24 that TCAI Ops works on the Windows work laptop. The result of each ticked check below was not reported separately.
 
+- [ ] Test the TCCLI sign-in on the Windows work laptop
+  1. Follow "Or sign in with TCCLI" in step 4 of the guide, with `dt` first, and restart Claude Code.
+  2. Ask Claude for one narrow search right away, and again after about 3, 8, 11 and 13 hours.
+  3. Ask Claude to run `tccli --version`. It must be refused.
+     Verify: note which searches worked and any warning. Never share the files in `.tccli`.
 - [x] Run the live test of TKE
   1. Update TCAI Ops as in step 6 of the guide, and restart Claude Code.
   2. Follow step 9, and note the result of each check, without names from your clusters.
