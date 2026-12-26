@@ -205,7 +205,7 @@ export function hider(used: Map<string, string>) {
   if (values.length === 0) return (text: string) => text;
   const patterns = values.map(([value]) => {
     const pattern = (value.match(/[\p{L}\p{N}]+/gu) ?? []).join(
-      String.raw`(?:%[\da-f]{2}|\\+(?:u[\da-f]{4}|[nrt])|[^\p{L}\p{N}])+`,
+      String.raw`(?:%[\da-f]{2}|(?<=\\)(?:u[\da-f]{4}|[nrt])|[^\p{L}\p{N}])+`,
     );
     // A short value is also part of many other words.
     return value.length > 3
