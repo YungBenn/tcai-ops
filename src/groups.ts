@@ -19,8 +19,9 @@ const VARYING = new RegExp(
     String.raw`[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}`,
     String.raw`(?<![\da-z])(?=[a-f]*\d)[\da-f]{16,}(?![\da-z])`,
     // Left as it is: what looks like the HTTP status of an error, such as 502,
-    // but not an ID or an amount such as id=502 or 502 ms.
-    String.raw`(?<status>(?<![\w.:-]|\bid[=: ]{1,2}|#)(?:4[0-2]\d|43[01]|451|50\d|51[01])(?![\w:-]|\.\d|\s?(?:ms|s|sec|seconds|bytes|[km]b|%)(?!\w)))`,
+    // but not an ID or an amount such as id=502 or 502 ms. A colon can only come
+    // before it as in "status":502, because 12:502 could be a time.
+    String.raw`(?<status>(?:(?<=(?:status|code)\\*["']?:)|(?<![\w.:-]|\bid[=: ]{1,2}|#))(?:4[0-2]\d|43[01]|451|50\d|51[01])(?![\w:-]|\.\d|\s?(?:ms|s|sec|seconds|bytes|[km]b|%)(?!\w)))`,
     String.raw`\d+`,
   ].join("|"),
   "gi",
@@ -30,11 +31,22 @@ const VARYING = new RegExp(
 function pattern(message: unknown) {
   const text = typeof message === "string" ? message : JSON.stringify(message);
   const [line = ""] = (text ?? "").trimStart().split(/[\r\n]/, 1);
-  return line.slice(0, MAX_MESSAGE).replace(VARYING, (found, ...rest) => {
-    const { status } = rest.at(-1) as { status?: string };
-    if (status) return found;
-    return STAND_IN.test(found) ? found.replace(/[a-p]{16}$/, "*") : "*";
-  });
+  // Cut afterwards, because IDs differ in length.
+  return line
+    .replace(VARYING, (found, ...rest) => {
+      const { status } = rest.at(-1) as { status?: string };
+      if (status) return found;
+      return STAND_IN.test(found) ? found.replace(/[a-p]{16}$/, "*") : "*";
+    })
+    .slice(0, MAX_MESSAGE);
+}
+
+/** The same for an extra field. One that holds a status stays as it is. */
+function fieldPattern(name: string, value: unknown) {
+  if (value === null) return null;
+  return /(?:status|code)$/i.test(name) && /^[1-5]\d\d$/.test(String(value))
+    ? String(value)
+    : pattern(value);
 }
 
 /** The largest group first. Rows have to be newest first. */
@@ -48,7 +60,7 @@ export function groupRows(rows: Row[]) {
         Object.fromEntries(
           Object.entries(row.fields).map(([name, value]) => [
             name,
-            value === null ? null : pattern(value),
+            fieldPattern(name, value),
           ]),
         ),
     })),

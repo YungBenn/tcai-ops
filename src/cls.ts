@@ -136,6 +136,27 @@ const searchedFields = (query: string) => [
   ),
 ];
 
+/** For a search without a match: a misspelled field also finds nothing. */
+export function warnUnmapped({
+  name,
+  fields,
+  query,
+  warn,
+}: {
+  name: string;
+  fields: Record<string, string>;
+  query: string;
+  warn: Run["warn"];
+}) {
+  const mapped = Object.values(fields).filter(Boolean);
+  const unmapped = searchedFields(query).filter((it) => !mapped.includes(it));
+  if (unmapped.length > 0) {
+    warn(
+      `No ${name} log matched, and the service map doesn't list the searched field ${unmapped.join(", ")}. Check the name before reading this as "no errors". Fields in the map: ${mapped.join(", ") || "none"}.`,
+    );
+  }
+}
+
 /** A field of a log, also a nested one such as "ctx.trace". */
 function readField(log: Record<string, unknown>, field: string): unknown {
   if (Object.hasOwn(log, field)) return log[field];
@@ -336,13 +357,8 @@ export async function queryCls(input: unknown, run: Run) {
       : "";
     warn(`The result is incomplete. ${failure}${kept}`);
   }
-  const mapped = Object.values(fields).filter(Boolean);
-  const unmapped = searchedFields(query).filter((it) => !mapped.includes(it));
-  if (rows.length === 0 && failures.size === 0 && unmapped.length > 0) {
-    warn(
-      `No ${name} log matched, and the service map doesn't list the searched field ${unmapped.join(", ")}. Check the name before reading this as "no errors". Fields in the map: ${mapped.join(", ") || "none"}.`,
-    );
-  }
+  if (rows.length === 0 && failures.size === 0)
+    warnUnmapped({ name, fields, query, warn });
   if (!fields.traceId) {
     warn(
       `fields.traceId is empty for ${name} in the service map, so its rows have no trace ID to match on.`,
