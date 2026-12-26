@@ -1,35 +1,24 @@
 import { beforeEach, expect, test } from "bun:test";
-import { join } from "node:path";
 import {
   answerWith,
   execute,
-  folder,
-  type Received,
   received,
+  saveMap,
+  service,
   useServer,
 } from "./helpers.ts";
 
 useServer();
 
-const service = (account: string) => ({
-  account,
-  topicId: "topic",
-  sharesTraceId: true,
-  fields: { traceId: "trace", level: "level", message: "msg" },
-});
-
 beforeEach(async () => {
-  await Bun.write(
-    join(folder, "services.json"),
-    JSON.stringify({ orders: service("dt") }),
-  );
+  await saveMap({ orders: service("dt", "topic") });
 });
 
 const log = (msg: string) => ({
   Time: Date.UTC(2026, 11, 23),
   PkgId: "p",
   PkgLogId: "1",
-  LogJson: JSON.stringify({ trace: "t", level: "ERROR", msg }),
+  LogJson: JSON.stringify({ trace_id: "t", level: "ERROR", msg }),
 });
 const answer = async (script: string) => (await execute(script)).text;
 const CAP = 24_000; // About 6,000 tokens.
@@ -213,7 +202,7 @@ test("a direct search that leaves logs unread adds a warning", async () => {
   expect(text).toStartWith(
     "Warning: More logs of topic topic on dt match than the 2 rows read.",
   );
-  expect(received as Received[]).toHaveLength(1);
+  expect(received).toHaveLength(1);
 });
 
 test("a script can't remove a warning", async () => {

@@ -10,20 +10,18 @@ import {
   type Received,
   ROOT,
   received,
+  saveMap,
+  service,
   useServer,
 } from "./helpers.ts";
 
 useServer();
 
-const fields = { traceId: "trace", level: "level", message: "msg" };
 beforeEach(async () => {
-  await Bun.write(
-    join(folder, "services.json"),
-    JSON.stringify({
-      gateway: { account: "api", topicId: "t1", sharesTraceId: true, fields },
-      orders: { account: "dt", topicId: "t2", sharesTraceId: true, fields },
-    }),
-  );
+  await saveMap({
+    gateway: service("api", "t1"),
+    orders: service("dt", "t2"),
+  });
 });
 
 const TENCENT = `tencent({ action: "cls.DescribeTopics", account: "dt" })`;
@@ -38,7 +36,7 @@ const found = {
       Time: 1,
       PkgId: "p",
       PkgLogId: "1",
-      LogJson: `{"trace":"t","msg":"502"}`,
+      LogJson: `{"trace_id":"t","msg":"502"}`,
     },
   ],
   ListOver: true,

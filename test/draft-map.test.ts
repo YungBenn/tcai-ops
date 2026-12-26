@@ -4,11 +4,11 @@ import { join } from "node:path";
 import {
   answerWith,
   api,
+  bunArgs,
   execute,
   folder,
   KEYS,
   type Received,
-  ROOT,
   received,
   useServer,
 } from "./helpers.ts";
@@ -62,14 +62,7 @@ function tencentHas(
 
 async function draft() {
   const child = Bun.spawn(
-    [
-      process.execPath,
-      "--no-env-file",
-      `--config=${join(ROOT, "empty.toml")}`,
-      join(ROOT, "test/draft-map.ts"),
-      folder,
-      api.url.href,
-    ],
+    [process.execPath, ...bunArgs("test/draft-map.ts"), folder, api.url.href],
     { stdout: "pipe", stderr: "pipe" },
   );
   const [out, err, exitCode] = await Promise.all([
@@ -243,10 +236,6 @@ test.each(["dt", "api"] as const)(
   "%s failing doesn't stop the other account",
   async (broken) => {
     const other = broken === "dt" ? "api" : "dt";
-    tencentHas({
-      dt: [topic("dt-service", "t-dt")],
-      api: [topic("api-service", "t-api")],
-    });
     const topics = { dt: "t-dt", api: "t-api" };
     answerWith((request) => {
       if (accountOf(request) === broken) {

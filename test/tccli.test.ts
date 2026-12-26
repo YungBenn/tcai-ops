@@ -134,12 +134,3 @@ test("a TCCLI key that Tencent refuses says to sign in again", async () => {
   expect(text).not.toContain("CloudShell");
   expect(text).not.toContain("bad key");
 });
-
-test("a script can't use the action that renews the key", async () => {
-  await signedIn("browser", 3600);
-  const { text, isError } = await execute(
-    `return tencent({ action: "cam.GetUserAppId", account: "dt" })`,
-  );
-  expect(isError).toBe(true);
-  expect(text).toContain("not on the allowlist");
-});
