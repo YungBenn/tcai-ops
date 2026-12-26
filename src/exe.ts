@@ -1,4 +1,5 @@
-// The entry of the compiled executable, for a laptop without Bun:
+// The entry of the compiled executable, and of the save-key and
+// draft-map scripts in package.json:
 //   tcai-ops.exe [save-key <account> [--tccli | --sso <login URL>] | draft-map]
 // Without a command it is the MCP server. `bun run build-exe` turns off the
 // .env and bunfig.toml loading that src/main.ts is started without.

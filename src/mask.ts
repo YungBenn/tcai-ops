@@ -110,8 +110,6 @@ const BARE_LANDLINE = String.raw`(?:62[2-79]\d{8,10}|(?=62)${NOT_STATUS}62(?:[ (
 // or IP addresses, and separators other than space, "-", "." and brackets. List
 // the field under "mask" in the service map if a service writes those.
 const DOTTED_PHONE = [
-  // Not a time with a fraction, as in 091530.1234567.
-  String.raw`(?!0\d{5}\.)`,
   // Two dots or a long last part, unlike a decimal number or a time.
   String.raw`(?=\+62|\d+\.\d+\.\d|0\d+\.\d{7})`,
   // A part of four digits, unlike an IP address or an amount.
@@ -431,8 +429,7 @@ async function readRules(folder: string, call: unknown): Promise<Rules> {
   // Tencent doesn't say whether a | inside quotes starts the SQL, so it counts.
   const sql = [params.QueryString, params.Query]
     .map((query) => /\|([\s\S]*)/.exec(String(query ?? ""))?.[1] ?? "")
-    .join("\n")
-    .trim();
+    .join("\n");
   return {
     masked: services.flatMap(({ mask }) => mask ?? []),
     traceIds: services.map(({ fields }) => fields.traceId).filter(Boolean),
@@ -635,11 +632,10 @@ function maskWith(secret: string, rules: Rules, seen: Seen) {
         continue;
       }
       const quote = /^\\*["']/.exec(found)?.[0] ?? "";
-      const replacement = {
-        intact: found,
-        secret: quote + REMOVED + quote,
-        masked: quote + wholeValue(bare) + quote,
-      }[kind];
+      const replacement =
+        kind === "intact"
+          ? found
+          : quote + (kind === "secret" ? REMOVED : wholeValue(bare)) + quote;
       output += identifiers(whole.slice(done, start)) + replacement;
       done = end;
       skipTo(end);

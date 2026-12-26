@@ -137,7 +137,7 @@ The first version proves one path end to end: find gateway errors in IT API, fin
 - The allowlist is a committed file, generated from Tencent's API spec and reviewed by hand (ADR 0002). It also holds each action's parameters, which are checked before sending.
 - The first allowlist: `cls.SearchLog`, `cls.DescribeLogContext`, `cls.DescribeLogHistogram`, `cls.DescribeTopics`.
 - Added for TKE on 2026-12-25: `monitor.DescribeStatisticData`, `tke.DescribeClusters`, `tke.DescribeClusterStatus`, `tke.DescribeClusterInstances`, `tke.DescribeLogSwitches`. The TKE actions that return a kubeconfig, password or token stay off the list.
-- `cam.GetUserAppId` is used only when saving a key, to get its account ID. `sts.GetCallerIdentity` refuses the type of key CloudShell gives. Scripts can't call it.
+- `cam.GetUserAppId` is used only when saving a key, to get its account ID, and to renew a TCCLI sign-in. `sts.GetCallerIdentity` refuses the type of key CloudShell gives. Scripts can't call it.
 - Keys stay in the guard and are re-read on every call. The sandbox never sees them.
 
 ### TCCLI sign-in
@@ -175,7 +175,6 @@ The first version proves one path end to end: find gateway errors in IT API, fin
 - The fake API address is set only by test code, never by a user setting, so real keys can't be sent elsewhere.
 - Each test uses its own temporary configuration folder with fake keys and made-up customer data.
 - Tests run with `bun test`.
-- There is no prior art, because the project has no code yet.
 
 Cases to cover through the seam:
 
@@ -190,8 +189,6 @@ Cases to cover through the seam:
 9. A script can't reach files, the network, environment variables or keys.
 10. Unknown services and missing accounts list the valid choices.
 11. Call records contain masked parameters and no returned data.
-
-Checked by hand, because they fall outside the seam: saving a key at the hidden prompt, rejecting a key from the wrong account, and drafting the service map.
 
 **The first version is done when:**
 
@@ -215,16 +212,9 @@ Planned order after this version: metrics (TKE's are done), `kubectl` and APM, t
 
 ## Further Notes
 
-**To confirm on the work laptop before starting:** Bun is installed or may be installed, access to GitHub and the npm registry without a proxy, and that the employer allows a personal private repo there. If Bun or the registry is blocked, ship one compiled Windows executable instead, if the laptop allows unsigned programs.
-
-**Needed from the user before the live test:** the gateway topic, and one ITDT service that shares its trace ID.
-
 **Found while researching, not yet tested against a real account:**
 
 - CQL documents grouped values after a field name, but not without one. Searching several phone formats as plain text therefore needs a live check.
 - Tencent's page doesn't say whether a pipe inside quotes counts as the start of the SQL part.
-- A SQL query can rename a field, which would get around masking by field name. The guard should refuse SQL that names a masked or secret field.
-- NIK and ICCID values stored as JSON numbers are too long for normal JavaScript numbers. They must be read without losing digits.
 - 16-digit microsecond timestamps look like a NIK and will be masked.
-- `tke` and `monitor` have two API versions with different actions, so later allowlist work must choose the version per product.
 - The current Tencent common package depends on a `uuid` version with a moderate advisory. Overriding it to 11.1.1 or newer cleared the audit, and signed requests to a fake API still worked on Bun.
