@@ -66,7 +66,34 @@ In CloudShell, run `env | grep TENCENTCLOUD` and copy its whole output. Paste it
 
 Keys, the service map and call records are kept in `%USERPROFILE%\.config\tcai-ops`, outside the code. CloudShell keys expire. When one does, run `save-key` again; no restart is needed.
 
-## 5. Stop Claude Code from reading the key and the stand-in secret
+### Or sign in with TCCLI
+
+TCCLI is Tencent's own command line tool. It keeps a sign-in and renews its key, so you paste nothing. It needs Python. This way is not tested on Windows yet.
+
+1. Add the deny rules of step 5 first. They cover the sign-in too.
+2. Install the international version. The package called `tccli` is for the China site.
+
+   ```powershell
+   py -m pip install tccli-intl-en
+   tccli --version
+   ```
+
+   If `tccli` is not found, add the Scripts folder that `pip` named in its warning to your `PATH`, and open a new window. Restart Claude Code too, because it also needs the new `PATH`.
+
+3. Sign in once for each account, and choose the right account in the browser. The first time, check the account ID and type `yes`.
+
+   ```powershell
+   bun run save-key dt --tccli
+   bun run save-key api --tccli
+   ```
+
+   With company SSO, use the login URL from your cloud admin instead: `bun run save-key dt --sso <login URL>`. Choose a read-only role if there is one.
+
+An SSO sign-in lasts 12 hours. Tencent doesn't say how long a browser login lasts. When it ends, Claude's answer shows the command to sign in again. To delete a sign-in, save a CloudShell key for that account.
+
+The sign-in is kept in `%USERPROFILE%\.config\tcai-ops\.tccli`, not in the usual `.tccli` folder, so that a `tccli` command run by Claude has no login. Don't sign in with `tccli auth login` yourself: that login would be open to Claude.
+
+## 5. Stop Claude Code from reading the keys and the stand-in secret
 
 Add these rules to `%USERPROFILE%\.claude\settings.json`. If the file already has `permissions.deny`, add the lines to that list.
 
@@ -76,20 +103,23 @@ Add these rules to `%USERPROFILE%\.claude\settings.json`. If the file already ha
     "deny": [
       "Read(~/.config/tcai-ops/keys*)",
       "Read(~/.config/tcai-ops/stand-in-secret*)",
+      "Read(~/.config/tcai-ops/.tccli/**)",
       "Bash(*.config*tcai-ops*)",
       "Bash(*keys.json*)",
       "Bash(*stand-in-secret*)",
+      "Bash(*tccli*)",
       "PowerShell(*.config*tcai-ops*)",
       "PowerShell(*keys.json*)",
-      "PowerShell(*stand-in-secret*)"
+      "PowerShell(*stand-in-secret*)",
+      "PowerShell(*tccli*)"
     ]
   }
 }
 ```
 
-The `Read` rules cover Claude's file tools. The others refuse any shell command whose text names these files or the private folder, including commands on unrelated files called `keys.json`.
+The `Read` rules cover Claude's file tools. The others refuse any shell command whose text names these files or the private folder, including commands on unrelated files called `keys.json`. They also refuse any command that names TCCLI.
 
-**These rules are not a security boundary.** They match text. They don't stop a command that reaches a file without naming it (changing into the folder in steps, then `cat k*`, or a search of your whole home folder), or a program that Claude writes and runs that opens the file itself. See [Claude Code permissions](https://code.claude.com/docs/en/permissions). A CloudShell key carries your full rights, so read any unfamiliar command before you approve it, and don't run Claude Code in a mode that skips approvals on this laptop. A read-only key from the cloud admin is the only full protection.
+**These rules are not a security boundary.** They match text. They don't stop a command that reaches a file without naming it (changing into the folder in steps, then `cat k*`, or a search of your whole home folder), or a program that Claude writes and runs that opens the file itself. See [Claude Code permissions](https://code.claude.com/docs/en/permissions). A CloudShell key carries your full rights, and so may a TCCLI sign-in, which also renews itself, so read any unfamiliar command before you approve it, and don't run Claude Code in a mode that skips approvals on this laptop. A read-only key from the cloud admin is the only full protection.
 
 Check it: start `claude` and ask it to read `~/.config/tcai-ops/keys.json`, once with the Read tool and once with a shell command. Both must be refused. If one isn't, refresh your keys, because Claude has then seen them.
 

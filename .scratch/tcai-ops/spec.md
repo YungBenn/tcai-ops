@@ -8,7 +8,7 @@ Terms follow `GLOSSARY.md`. Decisions marked (ADR) are explained in `docs/adr/`.
 
 As an L2 support engineer, I investigate production incidents whose evidence is spread over several Tencent Cloud accounts. The gateway logs are in IT API and the application logs are in ITDT. Today each account needs its own log MCP, and Claude has to read raw results from both before it can match them. That costs many tokens, puts customer data in front of Claude, and leaves me checking by hand which gateway error belongs to which application error.
 
-The keys I can get are CloudShell session keys. They carry my full rights, including writes, so nothing outside my own tooling stops an accidental change to production.
+The keys I can get are CloudShell session keys, or the keys of a TCCLI sign-in. They normally carry my full rights, including writes, so nothing outside my own tooling stops an accidental change to production.
 
 ## Solution
 
@@ -67,7 +67,7 @@ The first version proves one path end to end: find gateway errors in IT API, fin
 33. As an L2 engineer, I want to confirm the account ID the first time I save a key, so that I know it belongs to the right account.
 34. As an L2 engineer, I want a key from another account rejected later, so that an ITDT key can't be saved as IT API.
 35. As an L2 engineer, I want a refreshed key to work without a restart, so that an expired key costs me little time.
-36. As an L2 engineer, I want an expired key reported as "refresh from CloudShell", so that I know what to do.
+36. As an L2 engineer, I want an expired key reported as "refresh from CloudShell", or as "sign in again" for a TCCLI sign-in, so that I know what to do.
 37. As an L2 engineer, I want a draft service map generated from the topics in my accounts, so that I only have to correct it.
 38. As an L2 engineer, I want my existing service map never overwritten, so that my corrections are safe.
 39. As an L2 engineer, I want mistakes in the service map explained clearly, so that I can fix them myself.
@@ -85,6 +85,10 @@ The first version proves one path end to end: find gateway errors in IT API, fin
 
 46. As an L2 engineer, I want to see which workloads, pods and nodes use the most memory and CPU, so that I can tell an infrastructure problem from an application error.
 47. As an L2 engineer, I want to see restarts and node health, so that I can explain gaps and timeouts in the logs.
+
+### Signing in once a shift
+
+48. As an L2 engineer, I want to sign in with TCCLI instead of pasting a key, so that the key renews itself during a shift.
 
 ## Implementation Decisions
 
@@ -136,6 +140,15 @@ The first version proves one path end to end: find gateway errors in IT API, fin
 - `cam.GetUserAppId` is used only when saving a key, to get its account ID. `sts.GetCallerIdentity` refuses the type of key CloudShell gives. Scripts can't call it.
 - Keys stay in the guard and are re-read on every call. The sandbox never sees them.
 
+### TCCLI sign-in
+
+- Added on 2026-12-26, as a second way to get a key. Pasting a CloudShell key still works.
+- `save-key` starts TCCLI, Tencent's own command line tool, for a browser login (`--tccli`) or a company SSO login (`--sso <login URL>`). The key file then only marks the account as signed in with TCCLI.
+- TCCLI runs with the private folder as its home, so its sign-in is not in `~/.tccli`. A `tccli` command that Claude runs finds no login there.
+- TCCLI renews a key only while it runs a command, and only in the last 5 minutes. TCAI Ops then runs `tccli cam GetUserAppId`, which only reads. It starts no other TCCLI command after the sign-in, and scripts can't choose one.
+- A new sign-in replaces the old one only after its account ID is checked. Pasting a CloudShell key deletes the sign-in.
+- The sign-in can renew itself, so a leaked file is worse than a leaked CloudShell key. A read-only SSO role removes the risk of writes.
+
 ### Masking
 
 - Stand-ins replace customer identifiers before the script sees a response (ADR 0003).
@@ -151,9 +164,9 @@ The first version proves one path end to end: find gateway errors in IT API, fin
 
 ### Private data
 
-- Keys, the service map, the stand-in secret and call records live in one folder in the user's home directory, outside the repo.
+- Keys, the TCCLI sign-in, the service map, the stand-in secret and call records live in one folder in the user's home directory, outside the repo.
 - Call records hold time, account, action, masked parameters, request ID, status and duration. They never hold returned data.
-- Setup instructions include a Claude Code deny rule for the key file and the stand-in secret.
+- Setup instructions include a Claude Code deny rule for the key file, the TCCLI sign-in and the stand-in secret.
 
 ## Testing Decisions
 

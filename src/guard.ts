@@ -4,12 +4,15 @@ import { CommonClient } from "tencentcloud-sdk-nodejs-common";
 import { z } from "zod";
 import allowlistJson from "./allowlist.json";
 import { RecordFailed, recorded } from "./records.ts";
+import { type SignIn, signedInKey } from "./tccli.ts";
 
 export type Options = {
   /** Folder in the user's home directory that holds all private data. */
   folder: string;
   /** Address of the fake Tencent API. Only test code may set this. */
   fakeApi?: string;
+  /** Command that acts as TCCLI. Only test code may set this. */
+  fakeTccli?: string[];
   /** Shorter time limit for a script. Only test code may set this. */
   timeLimitMs?: number;
 };
@@ -21,6 +24,7 @@ export const ACCOUNTS = ["dt", "api"] as const;
 export type Account = (typeof ACCOUNTS)[number];
 /** The command that saves a key, as shown in usage messages. */
 export const SAVE_KEY = `save-key <${ACCOUNTS.join("|")}>`;
+export const SAVE_KEY_OPTIONS = "[--tccli | --sso <login URL>]";
 
 export const MAX_RUNNING = 10;
 const RETRY_DELAYS = [300, 600, 1200];
@@ -52,7 +56,12 @@ const Key = z.object({
   /** Set when the key is saved. A later key must have the same one. */
   accountId: z.string().optional(),
 });
-const Keys = z.partialRecord(z.enum(ACCOUNTS), Key);
+/** Marks an account that signs in with TCCLI, which keeps the key itself. */
+const TccliKey = z.strictObject({
+  tccli: z.enum(["browser", "sso"]),
+  accountId: z.string(),
+});
+const Keys = z.partialRecord(z.enum(ACCOUNTS), z.union([TccliKey, Key]));
 export type Key = z.infer<typeof Key>;
 export type Keys = z.infer<typeof Keys>;
 
@@ -92,14 +101,29 @@ export async function readKeys(folder: string): Promise<Keys> {
 }
 
 // Read on every call, so a refreshed key works without a restart.
-async function readKey(folder: string, account: Account) {
-  const key = (await readKeys(folder))[account];
-  if (!key) {
+async function readKey(account: Account, options: Options) {
+  const saved = (await readKeys(options.folder))[account];
+  if (!saved) {
     throw new CallFailed(
       `No key is saved for ${account}. ${refreshKey(account)}`,
     );
   }
-  return key;
+  if (!("tccli" in saved)) return { key: saved, refresh: refreshKey(account) };
+  const refresh = signInAgain(account, saved.tccli);
+  let key: Key | undefined;
+  try {
+    key = await signedInKey(account, options);
+  } catch (error) {
+    throw new CallFailed(
+      `The TCCLI key for ${account} couldn't be renewed: ${(error as Error).message}`,
+    );
+  }
+  if (!key) {
+    throw new CallFailed(
+      `The TCCLI sign-in for ${account} has ended or couldn't be renewed. ${refresh}`,
+    );
+  }
+  return { key, refresh };
 }
 
 /** How the user runs one of the commands, from source or as the executable. */
@@ -110,8 +134,14 @@ export function commandLine(command: string, from = "") {
   return `${call}"${process.execPath}" ${command}`;
 }
 
+const saveKeyCommand = (args: string) =>
+  commandLine(`save-key ${args}`, `--cwd "${resolve(import.meta.dir, "..")}" `);
+
 const refreshKey = (account: string) =>
-  `Copy a fresh key from CloudShell, then run this in your own terminal: ${commandLine(`save-key ${account}`, `--cwd "${resolve(import.meta.dir, "..")}" `)}`;
+  `Copy a fresh key from CloudShell, then run this in your own terminal: ${saveKeyCommand(account)}`;
+
+const signInAgain = (account: string, how: SignIn) =>
+  `Sign in again by running this in your own terminal: ${saveKeyCommand(`${account} ${how === "sso" ? "--sso <login URL>" : "--tccli"}`)}`;
 
 /**
  * What to tell the user when an error code is about the key or the clock. Never
@@ -217,11 +247,12 @@ export function tencentClient(
 
 export async function callTencent(
   input: unknown,
-  { folder, fakeApi }: Options,
+  options: Options,
   signal: AbortSignal,
   /** The params for the call record: masked, and never with real identifiers. */
   recordedParams: unknown,
 ): Promise<unknown> {
+  const { folder, fakeApi } = options;
   const call = check(Call, input, "Invalid tencent call");
 
   const allowed = allowlist.get(call.action);
@@ -244,7 +275,7 @@ export async function callTencent(
 
   const [product, action] = call.action.split(".") as [string, string];
   return whenFree(async () => {
-    const key = await readKey(folder, account);
+    const { key, refresh } = await readKey(account, options);
     const client = tencentClient(product, allowed.version, key, fakeApi);
     try {
       return await withRetries(async () => {
@@ -262,7 +293,7 @@ export async function callTencent(
     } catch (error) {
       if (error instanceof RecordFailed) throw new CallFailed(error.message);
       const { code, httpCode, message } = error as TencentError;
-      const problem = keyProblem(code, account, refreshKey(account));
+      const problem = keyProblem(code, account, refresh);
       if (problem) throw new CallFailed(problem);
       const reason = code ?? (httpCode && `HTTP ${httpCode}`);
       throw new CallFailed(
