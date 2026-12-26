@@ -8,26 +8,18 @@ import {
   execute,
   folder,
   received,
+  saveMap,
+  service,
   useServer,
 } from "./helpers.ts";
 
 useServer();
 
 beforeEach(async () => {
-  const service = (account: string, topicId: string, mask: string[] = []) => ({
-    account,
-    topicId,
-    sharesTraceId: true,
-    fields: { traceId: "trace", level: "level", message: "msg" },
-    mask,
+  await saveMap({
+    gateway: service("api", "t-gateway"),
+    orders: service("dt", "t-orders", { mask: ["customer"] }),
   });
-  await Bun.write(
-    join(folder, "services.json"),
-    JSON.stringify({
-      gateway: service("api", "t-gateway"),
-      orders: service("dt", "t-orders", ["customer"]),
-    }),
-  );
 });
 
 const found = (...logs: unknown[]) => ({
@@ -243,16 +235,12 @@ test("a stand-in from an earlier session is refused, and none is saved", async (
   const later = await connect("test/server.ts", [folder, api.url.href]);
   try {
     for (const query of [`a:${phone}`, `* | select 1 where a = '${phone}'`]) {
-      const result = await later.callTool({
-        name: "execute",
-        arguments: {
-          script: `return cls({ service: "gateway", query: ${JSON.stringify(query)} })`,
-        },
-      });
-      expect(result.isError).toBe(true);
-      expect(JSON.stringify(result.content)).toContain(
-        "Rerun the query that showed it",
+      const { text, isError } = await execute(
+        `return cls({ service: "gateway", query: ${JSON.stringify(query)} })`,
+        later,
       );
+      expect(isError).toBe(true);
+      expect(text).toContain("Rerun the query that showed it");
     }
     expect(received).toEqual([]);
   } finally {

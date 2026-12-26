@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
-import { ROOT } from "./helpers.ts";
+import { execute, ROOT } from "./helpers.ts";
 
 let home: string;
 let exe: string;
@@ -57,13 +57,10 @@ test("without arguments it is the MCP server", async () => {
   const client = new Client({ name: "test", version: "1.0.0" });
   await client.connect(transport);
   try {
-    const result = await client.callTool({
-      name: "execute",
-      arguments: {
-        script: `return tencent({ action: "cls.DescribeTopics", account: "dt" })`,
-      },
-    });
-    const text = JSON.stringify(result.content);
+    const { text } = await execute(
+      `return tencent({ action: "cls.DescribeTopics", account: "dt" })`,
+      client,
+    );
     expect(text).toContain("No key is saved for dt");
     expect(text).toContain("tcai-ops");
     expect(text).toContain("save-key dt");

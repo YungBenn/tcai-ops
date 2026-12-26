@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { answerWith, execute, received, useServer } from "./helpers.ts";
+import { answerWith, execute, received, run, useServer } from "./helpers.ts";
 
 useServer();
 
@@ -22,10 +22,7 @@ const metric = (MetricName: string, ...points: Point[]) => ({
   })),
 });
 
-type Query = {
-  MetricNames: string[];
-  Conditions: { Key: string; Operator: string; Value: string[] }[];
-};
+type Query = { MetricNames: string[] };
 /** Answers as Tencent, with these metrics for a cluster. */
 function answerMetrics(
   metrics: (cluster: string, query: Query) => unknown,
@@ -50,19 +47,6 @@ const calls = (action: string) =>
   received
     .filter(({ headers }) => headers.get("x-tc-action") === action)
     .map(({ body }) => JSON.parse(body));
-
-/** The value that a script returns, and the warnings above it. */
-async function run(script: string) {
-  const { text, isError } = await execute(
-    `return JSON.stringify(await (async () => {${script}})())`,
-  );
-  expect({ isError, text }).toMatchObject({ isError: false });
-  const lines = text.split("\n");
-  return {
-    value: JSON.parse(JSON.parse(lines.pop() ?? "")),
-    warnings: lines.join("\n"),
-  };
-}
 
 const orders = {
   namespace: "shop",
@@ -254,15 +238,3 @@ test("the startup scripts of a node are removed", async () => {
     },
   });
 });
-
-test.each(["DescribeClusterKubeconfig", "DescribeClusterSecurity"])(
-  "tke.%s, which returns credentials, is refused",
-  async (action) => {
-    const { text, isError } = await execute(
-      `return tencent({ action: "tke.${action}", account: "dt", params: { ClusterId: "cls-aaaa1111" } })`,
-    );
-    expect(isError).toBe(true);
-    expect(text).toContain("is not on the allowlist");
-    expect(received).toEqual([]);
-  },
-);

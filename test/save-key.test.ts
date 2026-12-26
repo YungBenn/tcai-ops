@@ -10,7 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { credentialFile, planTccli, tccliCalls } from "./fake-tccli.ts";
-import { ROOT } from "./helpers.ts";
+import { bunArgs } from "./helpers.ts";
 
 // Longer than the 1,024 bytes a terminal accepts per line outside raw mode.
 const TOKEN = `fake-token-${"t".repeat(3000)}`;
@@ -48,9 +48,7 @@ afterEach(async () => {
 
 const command = (args: string[]) => [
   process.execPath,
-  "--no-env-file",
-  `--config=${join(ROOT, "empty.toml")}`,
-  join(ROOT, "test/save-key.ts"),
+  ...bunArgs("test/save-key.ts"),
   folder,
   api.url.href,
   ...args,

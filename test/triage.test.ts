@@ -1,31 +1,23 @@
 import { beforeEach, expect, test } from "bun:test";
-import { join } from "node:path";
 import {
   answerWith,
   client,
   execute,
-  folder,
   type Received,
   received,
+  run,
+  saveMap,
+  service,
   useServer,
 } from "./helpers.ts";
 
 useServer();
 
-const service = (account: string, topicId: string, more: object = {}) => ({
-  account,
-  topicId,
-  sharesTraceId: true,
-  fields: { traceId: "trace_id", level: "level", message: "msg" },
-  ...more,
-});
 const MAP = {
   gateway: service("api", "topic-gateway"),
   orders: service("dt", "topic-orders", { mask: ["customerName"] }),
   batch: service("dt", "topic-batch", { sharesTraceId: false }),
 };
-const saveMap = (map: object) =>
-  Bun.write(join(folder, "services.json"), JSON.stringify(map));
 beforeEach(async () => {
   await saveMap(MAP);
 });
@@ -42,19 +34,6 @@ const found = (Results: unknown[]) => ({ Results, ListOver: true });
 const failure = { Error: { Code: "FailedOperation.X", Message: "details" } };
 const sent = () => received.map(({ body }) => JSON.parse(body));
 const topic = ({ body }: Received) => JSON.parse(body).TopicId;
-/** The value that a script returns, and the warnings above it. */
-async function run(script: string) {
-  const { text, isError } = await execute(
-    `return JSON.stringify(await (async () => {${script}})())`,
-  );
-  expect(isError).toBe(false);
-  const lines = text.split("\n");
-  return {
-    value: JSON.parse(JSON.parse(lines.pop() ?? "")),
-    warnings: lines.join("\n"),
-  };
-}
-
 test("the tool description names every function", async () => {
   const { tools } = await client.listTools();
   for (const name of [
@@ -217,7 +196,7 @@ test("trace IDs crowded out by a noisy one are reported", async () => {
   expect(warnings).toContain("2 of the 3 trace IDs have no orders row");
 });
 
-test.each([`fields: ["a"]`, "group: true"])(
+test.each([`fields: ["a"]`, "group: true", `traceIds: ["a"]`])(
   "%s can't be combined with SQL",
   async (option) => {
     const { text, isError } = await execute(

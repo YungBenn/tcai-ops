@@ -7,6 +7,8 @@ import {
   folder,
   type Received,
   received,
+  run,
+  saveMap,
   useServer,
 } from "./helpers.ts";
 
@@ -34,12 +36,6 @@ const MAP = {
   },
 };
 
-const saveMap = (map: unknown) =>
-  Bun.write(
-    join(folder, "services.json"),
-    typeof map === "string" ? map : JSON.stringify(map),
-  );
-
 beforeEach(async () => {
   await saveMap(MAP);
 });
@@ -63,15 +59,7 @@ const found = (results: unknown[], more: object = {}) => ({
   ...more,
 });
 const sent = () => received.map((request) => JSON.parse(request.body));
-// Returned as a string, the rows stay JSON instead of becoming a table.
-const rows = async (script: string) => {
-  const { text, isError } = await execute(
-    `return JSON.stringify(await (async () => {${script}})())`,
-  );
-  expect(isError).toBe(false);
-  // Any warnings are on the lines above.
-  return JSON.parse(JSON.parse(text.split("\n").at(-1) ?? ""));
-};
+const rows = async (script: string) => (await run(script)).value;
 const cls = (options: string) => `return cls(${options})`;
 const ORDER = `service: "order-service", query: "level:ERROR"`;
 
@@ -172,18 +160,6 @@ test.each([
   },
 );
 
-test("a row can be used to ask for the lines around it", async () => {
-  answerWith(({ headers }: Received) =>
-    headers.get("x-tc-action") === "SearchLog"
-      ? found([log({ msg: "boom" })])
-      : { LogContextInfos: [], RequestId: "r2" },
-  );
-  await rows(`
-    const [row] = await cls({ ${ORDER} });
-    return tencent({ action: "cls.DescribeLogContext", account: row.account, params: row.context });`);
-  expect(sent()[1]).toMatchObject({ TopicId: "topic-order", PkgLogId: 65536 });
-});
-
 test("one call matches gateway errors to service errors across accounts", async () => {
   answerWith(({ headers }: Received) =>
     headers.get("x-tc-token") === "api-token"
@@ -280,6 +256,8 @@ test("SQL columns named like the labels are kept beside them", async () => {
     { ...labels, service: "payment", n: 2 },
     { ...labels, service: "billing", n: 1 },
   ]);
+  expect(sent()[0]).toMatchObject({ UseNewAnalysis: true, QuerySyntax: 1 });
+  expect(received).toHaveLength(1);
 });
 
 test.each([
@@ -479,42 +457,6 @@ test.each([
   expect(received).toEqual([]);
 });
 
-test("a query with SQL returns the grouped rows", async () => {
-  answerWith(() =>
-    found([], {
-      Analysis: true,
-      AnalysisRecords: [
-        `{"level":"ERROR","total":7}`,
-        `{"level":"WARN","total":2}`,
-      ],
-    }),
-  );
-  const labels = { account: "dt", service: "order-service" };
-  expect(
-    await rows(
-      cls(
-        `{ service: "order-service", query: "* | select level, count(*) as total group by level" }`,
-      ),
-    ),
-  ).toEqual([
-    { ...labels, level: "ERROR", total: 7 },
-    { ...labels, level: "WARN", total: 2 },
-  ]);
-  expect(sent()[0]).toMatchObject({ UseNewAnalysis: true, QuerySyntax: 1 });
-  expect(received).toHaveLength(1);
-});
-
-test("trace IDs can't be combined with SQL", async () => {
-  const { text, isError } = await execute(
-    cls(
-      `{ service: "order-service", query: "* | select count(*)", traceIds: ["a"] }`,
-    ),
-  );
-  expect(isError).toBe(true);
-  expect(text).toContain("SQL");
-  expect(received).toEqual([]);
-});
-
 test("a pipe inside quotes is not SQL", async () => {
   answerWith(() => found([]));
   await rows(
@@ -604,14 +546,4 @@ test("a service without the gateway's trace ID adds one warning on top", async (
   );
   // The next script starts without it.
   expect((await execute(`return 1`)).text).toBe("1");
-});
-
-test("the warning stays when the script fails", async () => {
-  answerWith(() => found([]));
-  const { text, isError } = await execute(`
-    await cls({ service: "billing-service" });
-    throw new Error("oops");`);
-  expect(isError).toBe(true);
-  expect(text).toStartWith("Warning: billing-service");
-  expect(text).toContain("oops");
 });

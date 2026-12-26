@@ -1,5 +1,5 @@
 // Starts the real server and a fake Tencent API for each test.
-import { afterEach, beforeEach } from "bun:test";
+import { afterEach, beforeEach, expect } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -27,29 +27,26 @@ export function answerWith(next: typeof answer) {
 }
 
 // The same flags as in src/main.ts.
-export async function connect(
-  script: string,
-  args: string[] = [],
-  options = {},
-) {
+export const bunArgs = (script: string) => [
+  "--no-env-file",
+  `--config=${join(ROOT, "empty.toml")}`,
+  join(ROOT, script),
+];
+
+export async function connect(script: string, args: string[], options = {}) {
   const connected = new Client({ name: "test", version: "1.0.0" });
   await connected.connect(
     new StdioClientTransport({
       command: process.execPath,
-      args: [
-        "--no-env-file",
-        `--config=${join(ROOT, "empty.toml")}`,
-        join(ROOT, script),
-        ...args,
-      ],
+      args: [...bunArgs(script), ...args],
       ...options,
     }),
   );
   return connected;
 }
 
-export async function execute(script: string) {
-  const result = await client.callTool({
+export async function execute(script: string, on = client) {
+  const result = await on.callTool({
     name: "execute",
     arguments: { script },
   });
@@ -57,6 +54,34 @@ export async function execute(script: string) {
   if (block?.type !== "text") throw new Error("Expected one text block");
   return { text: block.text, isError: result.isError ?? false };
 }
+
+/** The value that a script returns, and the warnings above it. */
+export async function run(script: string) {
+  // Returned as a string, rows stay JSON instead of becoming a table.
+  const { text, isError } = await execute(
+    `return JSON.stringify(await (async () => {${script}})())`,
+  );
+  expect({ isError, text }).toMatchObject({ isError: false });
+  const lines = text.split("\n");
+  return {
+    value: JSON.parse(JSON.parse(lines.pop() ?? "")),
+    warnings: lines.join("\n"),
+  };
+}
+
+/** One entry of the service map. */
+export const service = (account: string, topicId: string, more = {}) => ({
+  account,
+  topicId,
+  sharesTraceId: true,
+  fields: { traceId: "trace_id", level: "level", message: "msg" },
+  ...more,
+});
+export const saveMap = (map: unknown) =>
+  Bun.write(
+    join(folder, "services.json"),
+    typeof map === "string" ? map : JSON.stringify(map),
+  );
 
 // Bun loads this module once for all test files, so each file calls this.
 export function useServer(...serverArgs: string[]) {

@@ -27,7 +27,6 @@ test("a client sees one tool that explains what a script can use", async () => {
     "cls.SearchLog",
     "dt",
     "api",
-    "return",
     "about 6,000 tokens",
     "At most 10 run at once",
     "after 60 seconds",
@@ -87,7 +86,8 @@ test("several calls run in parallel", async () => {
 test("a call the script doesn't wait for leaves the server working", async () => {
   expect(
     await execute(`
-      tencent({ action: "cls.SearchLog", account: "dt", params: ${SEARCH} });
+      const loop = () => { for (;;) {} };
+      tencent({ action: "cls.SearchLog", account: "dt", params: ${SEARCH} }).then(loop, loop);
       return 1;`),
   ).toEqual({ text: "1", isError: false });
   expect((await execute("return 2")).text).toBe("2");
@@ -128,6 +128,9 @@ test.each(["dt", "api"] as const)(
 
 test.each([
   "sts.GetCallerIdentity",
+  "cam.GetUserAppId",
+  "tke.DescribeClusterKubeconfig",
+  "tke.DescribeClusterSecurity",
   "cls.DeleteTopic",
   "cls.searchlog",
   "constructor",
@@ -239,12 +242,10 @@ test("the real entry point reads keys from the user's home directory", async () 
   const started = await connect("src/main.ts", [], {
     env: { HOME: folder, USERPROFILE: folder },
   });
-  const result = await started.callTool({
-    name: "execute",
-    arguments: {
-      script: `return tencent({ action: "cls.SearchLog", account: "dt", params: ${SEARCH} })`,
-    },
-  });
+  const { text } = await execute(
+    `return tencent({ action: "cls.SearchLog", account: "dt", params: ${SEARCH} })`,
+    started,
+  );
   await started.close();
-  expect(JSON.stringify(result.content)).toContain("No key is saved for dt");
+  expect(text).toContain("No key is saved for dt");
 });

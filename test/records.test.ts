@@ -15,24 +15,17 @@ import {
   folder,
   KEYS,
   received,
+  saveMap,
+  service,
   useServer,
 } from "./helpers.ts";
 
 useServer();
 
 beforeEach(async () => {
-  await Bun.write(
-    join(folder, "services.json"),
-    JSON.stringify({
-      orders: {
-        account: "dt",
-        topicId: "t-orders",
-        sharesTraceId: true,
-        fields: { traceId: "trace", level: "level", message: "msg" },
-        mask: ["customerName"],
-      },
-    }),
-  );
+  await saveMap({
+    orders: service("dt", "t-orders", { mask: ["customerName"] }),
+  });
 });
 
 const records = join.bind(null, "records");

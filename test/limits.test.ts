@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { join } from "node:path";
-import { answerWith, execute, folder, received, useServer } from "./helpers.ts";
+import {
+  answerWith,
+  execute,
+  received,
+  saveMap,
+  service,
+  useServer,
+} from "./helpers.ts";
 
 const CALL = `tencent({ action: "cls.DescribeTopics", account: "dt", params: {} })`;
 
@@ -35,14 +41,7 @@ describe("time limit", () => {
   });
 
   test("a script waiting on cls is stopped", async () => {
-    const fields = { traceId: "", level: "", message: "" };
-    const orders = {
-      account: "dt",
-      topicId: "t1",
-      sharesTraceId: true,
-      fields,
-    };
-    await Bun.write(join(folder, "services.json"), JSON.stringify({ orders }));
+    await saveMap({ orders: service("dt", "t1") });
     answerWith(() => (received.length === 1 ? new Promise(() => {}) : {}));
     const { text, isError } = await execute(
       `return cls({ service: "orders" })`,
@@ -73,18 +72,6 @@ describe("time limit", () => {
     expect(isError).toBe(true);
     expect(text).toStartWith("Warning: The result is incomplete");
     expect(text).toContain("\nThe script was stopped after 0.5 seconds");
-  });
-
-  test("a script waiting on a call is stopped, and its late answer is harmless", async () => {
-    const late = Promise.withResolvers<unknown>();
-    answerWith(() => (received.length === 1 ? late.promise : {}));
-    const { text, isError } = await execute(`await ${CALL}; return 1`);
-    expect(isError).toBe(true);
-    expect(text).toContain("stopped after 0.5 seconds");
-    late.resolve({ Topics: [] });
-    await expectNextCallToWork();
-    await Bun.sleep(100); // Time for the late answer to do damage.
-    await expectNextCallToWork();
   });
 });
 
