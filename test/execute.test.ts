@@ -93,7 +93,7 @@ test("a call the script doesn't wait for leaves the server working", async () =>
   expect((await execute("return 2")).text).toBe("2");
 });
 
-test.each(["dt", "api"] as const)(
+test.each(["dt", "api", "ess"] as const)(
   "requests are signed with the %s key for the international endpoint",
   async (account) => {
     await execute(
@@ -173,14 +173,14 @@ test("a misspelled option is refused, not ignored", async () => {
   expect(received).toEqual([]);
 });
 
-test.each(["", `account: "ess",`, `account: "constructor",`])(
+test.each(["", `account: "other",`, `account: "constructor",`])(
   "a call with the account given as '%s' lists the valid accounts",
   async (account) => {
     const { text, isError } = await execute(
       `return tencent({ action: "cls.SearchLog", ${account} params: ${SEARCH} })`,
     );
     expect(isError).toBe(true);
-    expect(text).toContain("Valid accounts: dt, api");
+    expect(text).toContain("Valid accounts: dt, api, ess");
     expect(received).toEqual([]);
   },
 );

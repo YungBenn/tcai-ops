@@ -81,7 +81,7 @@ test("its messages say how to run it, not how to run Bun", () => {
   for (const args of [["save-key"], ["draft-map"]]) {
     const { output, exitCode } = run(...args);
     expect(output).toContain(hint());
-    expect(output).toContain("save-key <dt|api>");
+    expect(output).toContain("save-key <dt|api|ess>");
     expect(output).not.toContain("bun run");
     expect(exitCode).toBe(1);
   }

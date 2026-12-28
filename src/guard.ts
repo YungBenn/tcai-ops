@@ -20,7 +20,7 @@ export type Options = {
 /** Holds the keys, the service map, the stand-in secret and the call records. */
 export const PRIVATE_FOLDER = join(homedir(), ".config", "tcai-ops");
 
-export const ACCOUNTS = ["dt", "api"] as const;
+export const ACCOUNTS = ["dt", "api", "ess"] as const;
 export type Account = (typeof ACCOUNTS)[number];
 /** The command that saves a key, as shown in usage messages. */
 export const SAVE_KEY = `save-key <${ACCOUNTS.join("|")}>`;

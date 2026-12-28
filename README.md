@@ -4,7 +4,7 @@ A read-only MCP server that lets Claude Code investigate production incidents ac
 
 Claude writes a short script, TCAI Ops runs it in a sandbox, and only the answer comes back. One script can read the gateway logs in one account and the application logs in another, and match them by trace ID.
 
-**Status:** it covers logs (CLS) and Kubernetes metrics (TKE) in two accounts, `dt` and `api`. Its tests run against a fake Tencent API. It has also read real logs on macOS, and the user has tested it on a Windows laptop and tested the TKE part on a real account. Signing in with company SSO through TCCLI works for both accounts, but that its key renews is not confirmed yet. Matching by trace ID on real logs is not separately confirmed.
+**Status:** it covers logs (CLS) and Kubernetes metrics (TKE) in three accounts: `dt`, `api` and `ess`. Its tests run against a fake Tencent API. It has also read real logs on macOS, and the user has tested it on a Windows laptop and tested the TKE part on a real account. Signing in with company SSO through TCCLI works for `dt` and `api`, but that its key renews is not confirmed yet. Matching by trace ID on real logs is not separately confirmed. `ess` is not tested on a real account yet.
 
 ## What it does
 
@@ -55,15 +55,15 @@ The server also gives Claude a short guide for incidents: find the start time, g
 
 ## Commands
 
-| Command                                        | What it does                                                                     |
-| ---------------------------------------------- | -------------------------------------------------------------------------------- |
-| `bun run save-key <dt\|api>`                   | Saves a CloudShell key at a hidden prompt. Run it yourself, in your own terminal |
-| `bun run save-key <dt\|api> --sso <login URL>` | Signs in with company SSO through TCCLI instead, so the key renews itself        |
-| `bun run save-key <dt\|api> --tccli`           | The same, with the normal browser login                                          |
-| `bun run draft-map`                            | Drafts the service map from the log topics in each account                       |
-| `bun run check`                                | Runs the typecheck, lint and tests                                               |
-| `bun run allowlist <spec folder>`              | Regenerates the allowlist. See [docs/allowlist.md](docs/allowlist.md)            |
-| `bun run build-exe`                            | Builds one executable, for a laptop without Bun                                  |
+| Command                                             | What it does                                                                     |
+| --------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `bun run save-key <dt\|api\|ess>`                   | Saves a CloudShell key at a hidden prompt. Run it yourself, in your own terminal |
+| `bun run save-key <dt\|api\|ess> --sso <login URL>` | Signs in with company SSO through TCCLI instead, so the key renews itself        |
+| `bun run save-key <dt\|api\|ess> --tccli`           | The same, with the normal browser login                                          |
+| `bun run draft-map`                                 | Drafts the service map from the log topics in each account                       |
+| `bun run check`                                     | Runs the typecheck, lint and tests                                               |
+| `bun run allowlist <spec folder>`                   | Regenerates the allowlist. See [docs/allowlist.md](docs/allowlist.md)            |
+| `bun run build-exe`                                 | Builds one executable, for a laptop without Bun                                  |
 
 Keys, the TCCLI sign-in, the service map and call records are kept in `~/.config/tcai-ops`, outside this repo. Never commit them.
 

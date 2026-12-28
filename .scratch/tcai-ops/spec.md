@@ -53,7 +53,7 @@ The first version proves one path end to end: find gateway errors in IT API, fin
 ### Protecting customers
 
 24. As an L2 engineer, I want phone numbers, NIK, IMSI, ICCID and email replaced with stand-ins, so that customer data never reaches Claude.
-25. As an L2 engineer, I want the same customer to have the same stand-in in both accounts, so that I can still follow them.
+25. As an L2 engineer, I want the same customer to have the same stand-in in every account, so that I can still follow them.
 26. As an L2 engineer, I want to search by a stand-in Claude has seen, so that I can follow a customer without revealing the real number.
 27. As an L2 engineer, I want that search to work however each service writes phone numbers, so that a different prefix doesn't hide matches.
 28. As an L2 engineer, I want passwords, tokens and keys in logs removed completely, so that they can't leak.
@@ -120,7 +120,7 @@ The first version proves one path end to end: find gateway errors in IT API, fin
 
 ### Accounts and services
 
-- The first version knows two accounts: `dt` (ITDT) and `api` (IT API). There is no default account.
+- There are three accounts: `dt` (ITDT), `api` (IT API) and `ess` (IT ESS, added on 2026-12-28). There is no default account.
 - The service map lists each service with its account, log topic, whether it shares its trace ID with the gateway, the field names for trace ID, level and message, and any extra fields to mask.
 - The region is `ap-jakarta` and the international Tencent endpoints are used.
 
@@ -204,7 +204,6 @@ Checked by hand, because they fall outside the seam: saving a key at the hidden 
 - Any write action, permanently.
 - `kubectl`. Its login and permissions work differently, so it needs its own design round. Until then, a pod's spec and the reason of its last restart can't be read, except from cluster events that are saved to CLS.
 - Metrics other than TKE's, APM, alarms, databases and all other products.
-- IT ESS, until it is first needed.
 - "Likely" matching by customer or order ID, and "Possible" matching by path and time.
 - Ready-made scripts for RCA, SVA checks and shift handover.
 - The `search` tool and API catalog.

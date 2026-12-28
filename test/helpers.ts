@@ -10,6 +10,7 @@ export const ROOT = resolve(import.meta.dir, "..");
 export const KEYS = {
   dt: { secretId: "dt-id", secretKey: "dt-secret", token: "dt-token" },
   api: { secretId: "api-id", secretKey: "api-secret", token: "api-token" },
+  ess: { secretId: "ess-id", secretKey: "ess-secret", token: "ess-token" },
 };
 
 export type Received = { url: string; headers: Headers; body: string };
