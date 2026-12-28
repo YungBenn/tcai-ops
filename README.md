@@ -4,7 +4,7 @@ A read-only MCP server that lets Claude Code investigate production incidents ac
 
 Claude writes a short script, TCAI Ops runs it in a sandbox, and only the answer comes back. One script can read the gateway logs in one account and the application logs in another, and match them by trace ID.
 
-**Status:** it covers logs (CLS) and Kubernetes metrics (TKE) in three accounts: `dt`, `api` and `ess`. Its tests run against a fake Tencent API. It has also read real logs on macOS, and the user has tested it on a Windows laptop and tested the TKE part on a real account. Signing in with company SSO through TCCLI works for `dt` and `api`, but that its key renews is not confirmed yet. Matching by trace ID on real logs is not separately confirmed. `ess` is not tested on a real account yet.
+**Status:** it covers logs (CLS) and Kubernetes metrics (TKE) in three accounts: `dt`, `api` and `ess`. Its tests run against a fake Tencent API. It has also read real logs on macOS, and the user has tested it on a Windows laptop and tested the TKE part on a real account. Signing in with company SSO through TCCLI works for all three accounts, but that its key renews is not confirmed yet. Matching by trace ID on real logs is not separately confirmed.
 
 ## What it does
 
