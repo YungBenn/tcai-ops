@@ -78,14 +78,11 @@ export function check<T>(
   throw new Error(`${what}: ${z.prettifyError(result.error)}`);
 }
 
-type Reviver = (key: string, value: unknown, at: { source: string }) => unknown;
-
 /** Reads JSON, with whole numbers too long for JavaScript as strings. */
 export function parseJson(text: string): unknown {
-  const keepDigits: Reviver = (_, value, { source }) =>
-    Number.isInteger(value) && !Number.isSafeInteger(value) ? source : value;
-  // TypeScript doesn't know the third argument yet.
-  return JSON.parse(text, keepDigits as Parameters<typeof JSON.parse>[1]);
+  return JSON.parse(text, (_, value, { source }) =>
+    Number.isInteger(value) && !Number.isSafeInteger(value) ? source : value,
+  );
 }
 
 export async function readKeys(folder: string): Promise<Keys> {

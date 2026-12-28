@@ -4,8 +4,8 @@
   "type": "module",
   "scripts": {
     "check": "tsc && biome check --error-on-warnings . && bun test",
-    "save-key": "bun --no-env-file --config=empty.toml src/save-key.ts",
-    "draft-map": "bun --no-env-file --config=empty.toml src/draft-map.ts",
+    "save-key": "bun --no-env-file --config=empty.toml src/exe.ts save-key",
+    "draft-map": "bun --no-env-file --config=empty.toml src/exe.ts draft-map",
     "build-exe": "bun build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig src/exe.ts --outfile dist/tcai-ops",
     "allowlist": "bun src/generate.ts"
   },
