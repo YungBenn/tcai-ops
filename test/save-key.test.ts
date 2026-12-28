@@ -204,9 +204,9 @@ test("a refreshed key from the same account is saved without asking", async () =
 
 test.each([
   ["a key from another account", "dt", "999999"],
-  ["the account ID already saved under the other name", "api", "999999"],
+  ["the account ID already saved under the other name", "ess", "999999"],
 ])("%s is rejected and the file stays unchanged", async (_, name, id) => {
-  await seed({ dt: { ...SAVED, accountId: name === "api" ? id : "100001" } });
+  await seed({ dt: { ...SAVED, accountId: name === "ess" ? id : "100001" } });
   const before = await keyFile().text();
   answer = () => ({ Uin: "300003", OwnerUin: id, RequestId: "r1" });
   const { screen, exitCode } = await run([name], paste());
@@ -255,7 +255,7 @@ test.each([
 
 test.each([
   [[]],
-  [["ess"]],
+  [["other"]],
   [["dt", "fake-secret"]],
   [["dt", "--tccli", "fake-secret"]],
   [["dt", "--sso"]],
@@ -265,7 +265,7 @@ test.each([
   "the arguments %j show how to use the command, without repeating them",
   async (args) => {
     const { screen, exitCode } = await run(args, []);
-    expect(screen).toContain("bun run save-key <dt|api>");
+    expect(screen).toContain("bun run save-key <dt|api|ess>");
     expect(exitCode).toBe(1);
   },
 );

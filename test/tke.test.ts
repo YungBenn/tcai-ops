@@ -207,7 +207,7 @@ test.each([
 test("tke needs a known account", async () => {
   const { text, isError } = await execute(`return tke({ by: "node" })`);
   expect(isError).toBe(true);
-  expect(text).toContain(`"dt"|"api"`);
+  expect(text).toContain(`"dt"|"api"|"ess"`);
   expect(received).toEqual([]);
 });
 

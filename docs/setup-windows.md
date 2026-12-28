@@ -60,6 +60,7 @@ Run once for each account, in your own terminal. Claude can't run it. Git Bash's
 ```powershell
 bun run save-key dt
 bun run save-key api
+bun run save-key ess
 ```
 
 In CloudShell, run `env | grep TENCENTCLOUD` and copy its whole output. Paste it at the prompt and press Enter. Nothing you paste is shown, so never paste it anywhere else. The first time, check the account ID in the console and type `yes`.
@@ -68,7 +69,7 @@ Keys, the service map and call records are kept in `%USERPROFILE%\.config\tcai-o
 
 ### Or sign in with TCCLI
 
-TCCLI is Tencent's own command line tool. It keeps a sign-in and renews its key, so you paste nothing. It needs Python. On 2026-12-26 the company SSO login worked for both accounts, and so did a search with it. Not confirmed yet: the browser login, that the key renews, and that the sign-in lasts 12 hours.
+TCCLI is Tencent's own command line tool. It keeps a sign-in and renews its key, so you paste nothing. It needs Python. On 2026-12-26 the company SSO login worked for `dt` and `api`, and so did a search with it. Not confirmed yet: the browser login, that the key renews, and that the sign-in lasts 12 hours.
 
 1. Add the deny rules of step 5 first. They cover the sign-in too.
 2. Install the international version. The package called `tccli` is for the China site.
@@ -85,6 +86,7 @@ TCCLI is Tencent's own command line tool. It keeps a sign-in and renews its key,
    ```powershell
    bun run save-key dt --tccli
    bun run save-key api --tccli
+   bun run save-key ess --tccli
    ```
 
    With company SSO, use the login URL from your cloud admin instead: `bun run save-key dt --sso <login URL>`. Choose a read-only role if there is one.
@@ -150,7 +152,7 @@ bun run draft-map
 notepad "$HOME\.config\tcai-ops\services.draft.json"
 ```
 
-The draft lists every searchable topic in both accounts. Keep the gateway topic and at least one ITDT service that shares its trace ID. For each:
+The draft lists every searchable topic in every account you saved a key for. Keep the gateway topic and at least one ITDT service that shares its trace ID. For each:
 
 - Rename it to what you will call it, such as `gateway`.
 - Set `sharesTraceId` to `true` where the trace ID is the same as the gateway's, on the gateway too.
@@ -186,7 +188,7 @@ Note what each step did, including exact error messages.
 
 ## 9. Live test of TKE
 
-These need a cluster in the account. Use the account that holds it, `dt` or `api`.
+These need a cluster in the account. Use the account that holds it, `dt`, `api` or `ess`.
 
 1. **Workloads.** "Use tcai-ops to show the memory, CPU and restarts of all workloads in `<account>` in the last 30 minutes." Compare the top one with its monitoring page in the TKE console: memory without cache, CPU, and the restart count.
 2. **Pods.** "Now show the pods of `<workload>`." Compare one pod with the console.
@@ -241,6 +243,7 @@ $exe = "$HOME\tcai-ops\tcai-ops.exe"
 Unblock-File $exe
 & $exe save-key dt
 & $exe save-key api
+& $exe save-key ess
 & $exe draft-map
 claude mcp add --scope user tcai-ops -- $exe
 ```

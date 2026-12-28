@@ -16,7 +16,7 @@ import {
 useServer();
 
 type Topic = { TopicName: string; TopicId: string; Index?: boolean };
-type Account = "dt" | "api";
+type Account = keyof typeof KEYS;
 
 const topic = (TopicName: string, TopicId: string): Topic => ({
   TopicName,
@@ -25,7 +25,7 @@ const topic = (TopicName: string, TopicId: string): Topic => ({
 });
 
 const accountOf = ({ headers }: Received): Account =>
-  headers.get("authorization")?.includes("dt-id/") ? "dt" : "api";
+  headers.get("x-tc-token")?.replace("-token", "") as Account;
 const action = ({ headers }: Received) => headers.get("x-tc-action");
 
 const failure = (Code: string) => ({
@@ -35,13 +35,13 @@ const failure = (Code: string) => ({
 
 /** Each account's topics, and the sample row of each topic. */
 function tencentHas(
-  topics: Record<Account, Topic[]>,
+  topics: Partial<Record<Account, Topic[]>>,
   rows: Record<string, unknown> = {},
 ) {
   answerWith((request) => {
     const params = JSON.parse(request.body);
     if (action(request) === "DescribeTopics") {
-      const all = topics[accountOf(request)];
+      const all = topics[accountOf(request)] ?? [];
       const { Offset = 0, Limit = 20 } = params;
       return {
         Topics: all.slice(Offset, Offset + Limit),
@@ -91,6 +91,7 @@ test("the draft lists every searchable topic of each saved account", async () =>
       { TopicName: "no-index", TopicId: "t-none", Index: false },
     ],
     api: [topic("gateway", "t-gateway")],
+    ess: [topic("stock-service", "t-stock")],
   });
   const { output, exitCode } = await draft();
   expect(exitCode).toBe(0);
@@ -98,6 +99,7 @@ test("the draft lists every searchable topic of each saved account", async () =>
   expect(await draftFile().json()).toEqual({
     "order-service": entry("dt", "t-order"),
     gateway: entry("api", "t-gateway"),
+    "stock-service": entry("ess", "t-stock"),
   });
   expect(await mapFile().exists()).toBe(false);
 });
@@ -232,18 +234,17 @@ test("the command prints no log content", async () => {
   expect(await draftFile().text()).not.toContain("secret-word");
 });
 
-test.each(["dt", "api"] as const)(
-  "%s failing doesn't stop the other account",
+test.each(["dt", "api", "ess"] as const)(
+  "%s failing doesn't stop the other accounts",
   async (broken) => {
-    const other = broken === "dt" ? "api" : "dt";
-    const topics = { dt: "t-dt", api: "t-api" };
     answerWith((request) => {
-      if (accountOf(request) === broken) {
+      const account = accountOf(request);
+      if (account === broken) {
         return failure("AuthFailure.TokenFailure");
       }
       return action(request) === "DescribeTopics"
         ? {
-            Topics: [topic(`${other}-service`, topics[other])],
+            Topics: [topic(`${account}-service`, `t-${account}`)],
             TotalCount: 1,
             RequestId: "r1",
           }
@@ -252,9 +253,12 @@ test.each(["dt", "api"] as const)(
     const { output, exitCode } = await draft();
     expect(exitCode).toBe(1);
     expect(output).toContain(`The key for ${broken} is invalid`);
-    expect(await draftFile().json()).toEqual({
-      [`${other}-service`]: entry(other, topics[other]),
-    });
+    const others = (["dt", "api", "ess"] as const).filter((a) => a !== broken);
+    expect(await draftFile().json()).toEqual(
+      Object.fromEntries(
+        others.map((a) => [`${a}-service`, entry(a, `t-${a}`)]),
+      ),
+    );
   },
 );
 
