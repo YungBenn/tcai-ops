@@ -2,7 +2,7 @@
 
 Steps only the user can do. The guide is [setup-windows.md](setup-windows.md).
 
-Two steps are left. On 2026-12-26 the user reported that the TKE part works in a live test, and on 2026-12-24 that TCAI Ops works on the Windows work laptop. The result of each ticked check below was not reported separately.
+Three steps are left. On 2026-12-26 the user reported that the TKE part works in a live test, and on 2026-12-24 that TCAI Ops works on the Windows work laptop. The result of each ticked check below was not reported separately.
 
 - [ ] Test the TCCLI sign-in on the Windows work laptop. Signing in with SSO and a first search worked on 2026-12-26. The later searches are left
   1. Follow "Or sign in with TCCLI" in step 4 of the guide, with `dt` first, and restart Claude Code.
@@ -13,6 +13,10 @@ Two steps are left. On 2026-12-26 the user reported that the TKE part works in a
   1. Update TCAI Ops as in step 6 of the guide, and restart Claude Code.
   2. Follow step 10, and note the result of each check, without real names.
      Verify: the answers match the Tencent console, and no answer shows a secret.
+- [ ] Test the APM actions on a real account
+  1. Find out which account uses APM.
+  2. Follow step 11 of the guide, and note the result of each check, without real names.
+     Verify: the numbers match the APM console, and no answer shows a real identifier or secret.
 - [x] Run the live test of TKE
   1. Update TCAI Ops as in step 6 of the guide, and restart Claude Code.
   2. Follow step 9, and note the result of each check, without names from your clusters.

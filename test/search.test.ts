@@ -20,6 +20,7 @@ test.each([
   ["memory metrics", "monitor.DescribeStatisticData"],
   ["alarm records", "cls.DescribeAlertRecordHistory"],
   ["node pools", "tke.DescribeClusterNodePools"],
+  ["slow requests in apm spans", "apm.DescribeGeneralSpanList"],
   ["product events", "monitor.DescribeProductEventList"],
 ])("%s finds %s first", async (query, action) => {
   expect(await search(query)).toStartWith(`${action}: `);

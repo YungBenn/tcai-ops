@@ -43,6 +43,8 @@ Never add these `tke` actions, because they return a kubeconfig, password or tok
 
 Don't add `tke.DescribeAddon`, `tke.DescribeLogConfigs` or `cls.DescribeAlarms` either. They return raw settings or webhook headers, which can hold secrets.
 
+Never add `apm.DescribeApmAgent`, which returns the APM connection token, or `apm.DescribeGeneralOTSpanList`, whose compressed spans the masking can't read. `apm.DescribeApmInstances` is flagged for `Token`, which the masking removes.
+
 `cls.DescribeIndex` is flagged for `Tokenizer`, the characters that split words. It is no secret, but the masking removes it because of its name.
 
 Don't add `cam.GetUserAppId`: it is only for saving a key and renewing a TCCLI sign-in, and scripts can't call it.
