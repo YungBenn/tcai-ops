@@ -218,6 +218,15 @@ If it is off, ask a cluster admin. TCAI Ops can't turn it on. Without it, Kubern
 5. **Events and metrics.** "Which product events did `<account>` have in the last 7 days, and which metrics does the `QCE/TKE2` namespace have?"
 6. **Node pools.** "Is a node pool of `<cluster>` at its maximum size?" `UserScript` and `PreStartUserScript` must be empty, missing or `[removed]`.
 
+## 11. Live test of APM
+
+These need an account whose services report to APM.
+
+1. **APM systems.** "Which APM systems does `<account>` have?" `Token` must be empty, missing or `[removed]`. No systems means that the account doesn't use APM, or has it in another region.
+2. **Services.** "Which services in APM are slowest in the last 30 minutes?" Compare one with the APM console.
+3. **One request.** Take a trace ID from the APM console and ask: "Show the spans of trace `<trace ID>`." Then ask Claude to search the same ID in the logs. If the logs don't have it, APM and the logs use different trace IDs.
+4. **No leaks.** Read the span tags, such as `db.statement` and the URLs. There must be no real identifier, password, token or key.
+
 ## Known gaps
 
 Masking works by patterns and field names, so some values can still show. For the ones marked *, listing the field that holds the value under `"mask"` in the service map covers it.
@@ -234,6 +243,7 @@ Masking works by patterns and field names, so some values can still show. For th
 - SQL that returns a whole object under another name can show a secret inside it: after `select api as x`, the secret `api.key` is only `x.key`.* With `api.key` under `"mask"`, SQL that names `api` is refused.
 - In text, the last field name before a bracket counts as the one it belongs to. `calling api: timeout {"key":"order-1"}` loses `order-1`, as if it were `api.key`.
 - In text that isn't valid JSON, a field written as `{name=password, value=x}` is only recognised when the name comes before the value.*
+- A name or address in an APM span is not hidden, and `"mask"` can't cover it, because the service map lists log topics only.
 - A script stuck inside one built-in call on a huge sparse array can't be stopped at 60 seconds. Restart Claude Code.
 - Stand-ins from an earlier Claude Code session are refused. Rerun the query that showed them.
 

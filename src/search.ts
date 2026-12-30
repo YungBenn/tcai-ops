@@ -3,6 +3,7 @@ import allowlist from "./allowlist.json";
 
 /** Words that a question uses, but Tencent's own descriptions don't. */
 const PRODUCTS: Record<string, string> = {
+  apm: "application performance traces slow requests response time",
   cls: "logs",
   monitor: "metrics monitoring memory cpu",
   tke: "kubernetes k8s",

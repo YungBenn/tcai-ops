@@ -911,3 +911,50 @@ test("a dotted extra field leaves other objects alone", async () => {
   const token = "TokenRequest(id=5, type=x)";
   expect(await seenText(token)).toBe(token);
 });
+
+test("an APM span keeps its IDs, and hides customer data and secrets", async () => {
+  answerWith(() => ({
+    Instances: [{ InstanceId: "apm-ab12cd34", Token: "made-up-1" }],
+    Spans: [
+      {
+        TraceID: TRACE,
+        SpanID: SPAN,
+        ParentSpanID: SPAN,
+        OperationName: "GET /orders/081234567890",
+        Tags: [
+          {
+            Type: "string",
+            Key: "db.statement",
+            Value:
+              "select 1 where msisdn='6281234567890' and password='made-up-2'",
+          },
+          {
+            Type: "string",
+            Key: "http.request.header.authorization",
+            Value: "Bearer made-up-3",
+          },
+        ],
+      },
+    ],
+  }));
+  const { text, isError } =
+    await execute(`return JSON.stringify(await tencent({ account: "dt",
+    action: "apm.DescribeGeneralSpanList", params: { InstanceId: "apm-ab12cd34", StartTime: 1, EndTime: 2,
+      Filters: [{ Type: "in", Key: "traceID", Value: "${TRACE}" }] } }))`);
+  expect(isError).toBe(false);
+  expect(JSON.parse(received[0]?.body ?? "").Filters[0].Value).toBe(TRACE);
+  expect(text).not.toMatch(/made-up|81234567890/);
+  const { Instances, Spans } = JSON.parse(JSON.parse(text));
+  expect(Instances[0]).toEqual({
+    InstanceId: "apm-ab12cd34",
+    Token: "[removed]",
+  });
+  expect(Spans[0]).toMatchObject({
+    TraceID: TRACE,
+    SpanID: SPAN,
+    ParentSpanID: SPAN,
+  });
+  // The same customer, although the number is written in two ways.
+  const [phone] = Spans[0].OperationName.match(/phone_\w+/);
+  expect(Spans[0].Tags[0].Value).toContain(phone);
+});

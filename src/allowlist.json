@@ -863,5 +863,453 @@
       "required": ["ClusterId"],
       "additionalProperties": false
     }
+  },
+  "apm.DescribeApmInstances": {
+    "version": "2021-06-22",
+    "description": "This API is used to obtain the list of APM business systems.",
+    "params": {
+      "type": "object",
+      "properties": {
+        "Tags": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "Key": {
+                "type": "string",
+                "description": "Dimension key (column name, Tag key)."
+              },
+              "Value": {
+                "type": "string",
+                "description": "Dimension value (tag value)."
+              }
+            },
+            "required": ["Key", "Value"],
+            "additionalProperties": false
+          },
+          "description": "Tag list."
+        },
+        "InstanceName": {
+          "type": "string",
+          "description": "Filters by business system name, and fuzzy search is supported."
+        },
+        "InstanceId": {
+          "type": "string",
+          "description": "Filters by business system ID, and fuzzy search is supported."
+        },
+        "InstanceIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Filter by business system id."
+        },
+        "DemoInstanceFlag": {
+          "type": "integer",
+          "description": "Whether to query the official demo business system (0 = non-demo business system, 1 = demo business system, default is 0)."
+        },
+        "AllRegionsFlag": {
+          "type": "integer",
+          "description": "Whether to query all regional business systems (0 = do not query all regions, 1 = query all regions, default is 0)."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "apm.DescribeApmServiceMetric": {
+    "version": "2021-06-22",
+    "description": "This API is used to obtain the list of APM application metrics.",
+    "params": {
+      "type": "object",
+      "properties": {
+        "InstanceId": {
+          "type": "string",
+          "description": "Business system ID"
+        },
+        "ServiceName": {
+          "type": "string",
+          "description": "Application name"
+        },
+        "ServiceID": {
+          "type": "string",
+          "description": "Application ID"
+        },
+        "StartTime": {
+          "type": "integer",
+          "description": "Start time."
+        },
+        "EndTime": {
+          "type": "integer",
+          "description": "End time."
+        },
+        "OrderBy": {
+          "type": "object",
+          "properties": {
+            "Key": {
+              "type": "string",
+              "description": "Sort field (starttime, endtime, duration are supported)."
+            },
+            "Value": {
+              "type": "string",
+              "description": "ASC: sequential sorting / desc: reverse sorting."
+            }
+          },
+          "required": ["Key", "Value"],
+          "additionalProperties": false,
+          "description": "Order."
+        },
+        "Demo": {
+          "type": "boolean",
+          "description": "Whether to use the demo mode."
+        },
+        "ServiceStatus": {
+          "type": "string",
+          "description": "Application status filter criteria. valid values: health, warning, error. if multiple statuses are selected, separate them by commas, for example: \"warning,error\"."
+        },
+        "Tags": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "Key": {
+                "type": "string",
+                "description": "Dimension key (column name, Tag key)."
+              },
+              "Value": {
+                "type": "string",
+                "description": "Dimension value (tag value)."
+              }
+            },
+            "required": ["Key", "Value"],
+            "additionalProperties": false
+          },
+          "description": "Tag list"
+        },
+        "Page": {
+          "type": "integer",
+          "description": "Page number."
+        },
+        "PageSize": {
+          "type": "integer",
+          "description": "Page size."
+        },
+        "Filters": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "Type": {
+                "type": "string",
+                "description": "Filter method (=, !=, in)"
+              },
+              "Key": {
+                "type": "string",
+                "description": "Filter dimension name For details, see the actual interface field description"
+              },
+              "Value": {
+                "type": "string",
+                "description": "Filter value. Use comma-separated multiple values for in filtering method."
+              }
+            },
+            "required": ["Type", "Key", "Value"],
+            "additionalProperties": false
+          },
+          "description": "Filter criteria."
+        }
+      },
+      "required": ["InstanceId"],
+      "additionalProperties": false
+    }
+  },
+  "apm.DescribeGeneralMetricData": {
+    "version": "2021-06-22",
+    "description": "General interface to obtain metric data. Submit request parameters as needed and receive the corresponding metric data. API call frequency limit: 20 requests/second, 1,200 requests/minute. Data point limit per single request: up to 1,440 data points. General interface to obtain metric data usage: This API is used to query metric data flexibly. The query method of this API is similar to using the following SQL statement: SELECT {Metrics} FROM {ViewName} WHERE {Filters} GROUP BY {GroupBy}. Before initiating request, please confirm the following key parameters: 1. View (ViewName) Determine the domain of the queried data. For example: service_metric (service monitoring view), db_metric (database view). For views supported by APM, see metrics view (https://www.tencentcloud.com/document/product/248/101681?from_cn_redirect=1#069b06a9-2593-49db-b694-dea4200f3b19). 2. Metrics Used to specify one or more metric items in the returned result. For example: request_count (request count), duration_avg (avg duration), error_rate (error rate). For supported metrics about APM, see APM Protocol Standards. Each view (ViewName) supports an exclusive metric set. 3. Filters Support filter criteria in the form of one or multiple Key-Value pairs. For example: Only query a certain specific service with service.name = \"order-service\". Common dimensional and each view (ViewName) support exclusive dimensions, which can be used as keys in filter conditions. For details, refer to the APM metrics protocol standard (https://www.tencentcloud.com/document/product/248/101681?from_cn_redirect=1). 4. GroupBy (aggregation) Support one or more aggregate dimensions, equivalent to SQL GROUP BY. For example: Group by API name operation to view the performance of each API. Common dimensional and each view (ViewName) support exclusive dimensional, which can be used as aggregation dimension. For details, see APM protocol standards. 5. Granularity (Period) This parameter determines whether time slice aggregation is required. -Period = 1: Time series mode: In the returned result, aggregation is performed by time slice. The time series (TimeSerial) and data sequence (DataSerial) have a one-to-one correspondence, representing aggregation results for specific time slices. Time series mode is mainly used to show time trend charts. -Period = 0: Summarize mode. In the returned result, the data sequence (DataSerial) only contains a unique value, representing the aggregated data for the entire time interval.",
+    "params": {
+      "type": "object",
+      "properties": {
+        "Metrics": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Metric name to be queried, which cannot be customized. (for details, see .)."
+        },
+        "InstanceId": {
+          "type": "string",
+          "description": "Business system id."
+        },
+        "ViewName": {
+          "type": "string",
+          "description": "View name. the input cannot be customized. for details, see.."
+        },
+        "Filters": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "Key": {
+                "type": "string",
+                "description": "Filter dimension name."
+              },
+              "Value": {
+                "type": "string",
+                "description": "Values after filtering."
+              }
+            },
+            "required": ["Key", "Value"],
+            "additionalProperties": false
+          },
+          "description": "The dimension information to be filtered; different views have corresponding metric dimensions. (for details, see .)."
+        },
+        "GroupBy": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Aggregated dimension; different views have corresponding metric dimensions. (for details, see .)."
+        },
+        "StartTime": {
+          "type": "integer",
+          "description": "The timestamp of the start time, supporting the query of metric data within 30 days. (unit: seconds)."
+        },
+        "EndTime": {
+          "type": "integer",
+          "description": "The timestamp of the end time, supporting the query of metric data within 30 days. (unit: seconds)."
+        },
+        "Period": {
+          "type": "integer",
+          "description": "Whether to aggregate by a fixed time span: enter 1 for values of 1 and greater, and 0 if not filled in. -If 0 is filled in, it calculates the metric data from the start time to the cutoff time. - if 1 is filled in, the aggregation granularity will be selected according to the time span from the start time to the deadline:. -If the time span is (0,12) hours, it is aggregated by one-minute granularity. -If the time span is [12,48] hours, it is aggregated at a five-minute granularity. -If the time span is (48, +inf) hours, it is aggregated at an hourly granularity."
+        },
+        "OrderBy": {
+          "type": "object",
+          "properties": {
+            "Key": {
+              "type": "string",
+              "description": "Sort field (starttime, endtime, duration are supported)."
+            },
+            "Value": {
+              "type": "string",
+              "description": "ASC: sequential sorting / desc: reverse sorting."
+            }
+          },
+          "required": ["Key", "Value"],
+          "additionalProperties": false,
+          "description": "Sort query metrics. Key: enter the tencentcloud api metric name. for details, see . Value: specify the sorting method:. -Asc: sorts query metrics in ascending order. - desc: sort query metrics in descending order."
+        },
+        "PageSize": {
+          "type": "integer",
+          "description": "Maximum number of queried metrics. currently, up to 50 data entries can be displayed. the value range for pagesize is 1-50. submit pagesize to show the limited number based on the value of pagesize."
+        }
+      },
+      "required": ["Metrics", "InstanceId", "ViewName", "Filters"],
+      "additionalProperties": false
+    }
+  },
+  "apm.DescribeGeneralSpanList": {
+    "version": "2021-06-22",
+    "description": "General Query Call Chain List.",
+    "params": {
+      "type": "object",
+      "properties": {
+        "InstanceId": {
+          "type": "string",
+          "description": "Business system ID"
+        },
+        "StartTime": {
+          "type": "integer",
+          "description": "Span query start timestamp (unit: seconds)"
+        },
+        "EndTime": {
+          "type": "integer",
+          "description": "Span query end timestamp (unit: s)"
+        },
+        "Filters": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "Type": {
+                "type": "string",
+                "description": "Filter method (=, !=, in)"
+              },
+              "Key": {
+                "type": "string",
+                "description": "Filter dimension name For details, see the actual interface field description"
+              },
+              "Value": {
+                "type": "string",
+                "description": "Filter value. Use comma-separated multiple values for in filtering method."
+              }
+            },
+            "required": ["Type", "Key", "Value"],
+            "additionalProperties": false
+          },
+          "description": "Universal filter parameters supported filter key such as service.name"
+        },
+        "OrderBy": {
+          "type": "object",
+          "properties": {
+            "Key": {
+              "type": "string",
+              "description": "Sort field (starttime, endtime, duration are supported)."
+            },
+            "Value": {
+              "type": "string",
+              "description": "ASC: sequential sorting / desc: reverse sorting."
+            }
+          },
+          "required": ["Key", "Value"],
+          "additionalProperties": false,
+          "description": "Sort Keys now supported: startTime endTime duration Values now supported: desc (sort in descending order) asc (ascending order)"
+        },
+        "BusinessName": {
+          "type": "string",
+          "description": "Business service name. Console users please enter taw"
+        },
+        "Limit": {
+          "type": "integer",
+          "description": "Count of single-page projects. Defaults to 1000. Valid value range is 1–1000."
+        },
+        "Offset": {
+          "type": "integer",
+          "description": "Page"
+        }
+      },
+      "required": ["InstanceId", "StartTime", "EndTime"],
+      "additionalProperties": false
+    }
+  },
+  "apm.DescribeTopologyNew": {
+    "version": "2021-06-22",
+    "description": "This API is used to query the service topology diagram according to the application name.",
+    "params": {
+      "type": "object",
+      "properties": {
+        "InstanceId": {
+          "type": "string",
+          "description": "Business system ID"
+        },
+        "StartTime": {
+          "type": "integer",
+          "description": "Querying start time."
+        },
+        "EndTime": {
+          "type": "integer",
+          "description": "Query end time"
+        },
+        "ServiceName": {
+          "type": "string",
+          "description": "Application name"
+        },
+        "UpLevel": {
+          "type": "integer",
+          "description": "Upstream level."
+        },
+        "ServiceInstance": {
+          "type": "string",
+          "description": "Application instance information."
+        },
+        "DownLevel": {
+          "type": "integer",
+          "description": "downstream hierarchy"
+        },
+        "View": {
+          "type": "string",
+          "description": "perspective"
+        },
+        "Filters": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "Type": {
+                "type": "string",
+                "description": "Filter method (=, !=, in)"
+              },
+              "Key": {
+                "type": "string",
+                "description": "Filter dimension name For details, see the actual interface field description"
+              },
+              "Value": {
+                "type": "string",
+                "description": "Filter value. Use comma-separated multiple values for in filtering method."
+              }
+            },
+            "required": ["Type", "Key", "Value"],
+            "additionalProperties": false
+          },
+          "description": "Filter."
+        },
+        "Topic": {
+          "type": "string",
+          "description": "Represents topic (for MQ topology)"
+        },
+        "Selectors": {
+          "type": "object",
+          "properties": {
+            "Component": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Selection status of the component. Note: This field may return null, indicating that no valid values can be obtained."
+            }
+          },
+          "additionalProperties": false,
+          "description": "View filtering list."
+        },
+        "Id": {
+          "type": "string",
+          "description": "View ID"
+        },
+        "TraceID": {
+          "type": "string",
+          "description": "TraceID"
+        },
+        "IsSlowTopFive": {
+          "type": "boolean",
+          "description": "Specifies the top 5 slow response nodes query."
+        },
+        "GetResource": {
+          "type": "boolean",
+          "description": "Whether the resource layer information is obtained."
+        },
+        "Tags": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "Key": {
+                "type": "string",
+                "description": "Dimension key (column name, Tag key)."
+              },
+              "Value": {
+                "type": "string",
+                "description": "Dimension value (tag value)."
+              }
+            },
+            "required": ["Key", "Value"],
+            "additionalProperties": false
+          },
+          "description": "Filters by application tag."
+        },
+        "Hidden": {
+          "type": "object",
+          "properties": {
+            "Component": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Selection status of the component. Note: This field may return null, indicating that no valid values can be obtained."
+            }
+          },
+          "additionalProperties": false,
+          "description": "Node type not displayed."
+        }
+      },
+      "required": ["InstanceId", "StartTime", "EndTime"],
+      "additionalProperties": false
+    }
   }
 }
