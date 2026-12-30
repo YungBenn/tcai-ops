@@ -15,9 +15,12 @@ async function search(query: string) {
 
 test.each([
   ["log topics", "cls.DescribeTopics"],
-  ["kubernetes nodes", "tke.DescribeClusterInstances"],
-  ["cluster event logs", "tke.DescribeLogSwitches"],
-  ["metrics", "monitor.DescribeStatisticData"],
+  ["kubernetes node instances", "tke.DescribeClusterInstances"],
+  ["cluster log switches", "tke.DescribeLogSwitches"],
+  ["memory metrics", "monitor.DescribeStatisticData"],
+  ["alarm records", "cls.DescribeAlertRecordHistory"],
+  ["node pools", "tke.DescribeClusterNodePools"],
+  ["product events", "monitor.DescribeProductEventList"],
 ])("%s finds %s first", async (query, action) => {
   expect(await search(query)).toStartWith(`${action}: `);
 });

@@ -137,6 +137,8 @@ The first version proves one path end to end: find gateway errors in IT API, fin
 - The allowlist is a committed file, generated from Tencent's API spec and reviewed by hand (ADR 0002). It also holds each action's description and parameters. The parameters are checked before sending.
 - The first allowlist: `cls.SearchLog`, `cls.DescribeLogContext`, `cls.DescribeLogHistogram`, `cls.DescribeTopics`.
 - Added for TKE on 2026-12-25: `monitor.DescribeStatisticData`, `tke.DescribeClusters`, `tke.DescribeClusterStatus`, `tke.DescribeClusterInstances`, `tke.DescribeLogSwitches`. The TKE actions that return a kubeconfig, password or token stay off the list.
+- Added on 2026-12-30, to see alarms, events and gaps in the logs: `cls.DescribeAlertRecordHistory`, `cls.DescribeIndex`, `cls.DescribeMachineGroups`, `cls.DescribeMachines`, `monitor.DescribeAlarmHistories`, `monitor.DescribeProductEventList`, `monitor.DescribeBaseMetrics`, `tke.DescribeClusterNodePools`.
+- `tke.DescribeAddon`, `tke.DescribeLogConfigs` and `cls.DescribeAlarms` stay off the list, because their raw settings or webhook headers can hold secrets.
 - `cam.GetUserAppId` is used only when saving a key, to get its account ID, and to renew a TCCLI sign-in. `sts.GetCallerIdentity` refuses the type of key CloudShell gives. Scripts can't call it.
 - Keys stay in the guard and are re-read on every call. The sandbox never sees them.
 
@@ -200,7 +202,7 @@ Cases to cover through the seam:
 
 - Any write action, permanently.
 - `kubectl`. Its login and permissions work differently, so it needs its own design round. Until then, a pod's spec and the reason of its last restart can't be read, except from cluster events that are saved to CLS.
-- Metrics other than TKE's, APM, alarms, databases and all other products.
+- Metrics other than TKE's, APM, changing or listing alarm policies, databases and all other products.
 - "Likely" matching by customer or order ID, and "Possible" matching by path and time.
 - Ready-made scripts for RCA, SVA checks and shift handover.
 - A command that reveals the real value behind a stand-in.

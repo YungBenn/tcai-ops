@@ -75,7 +75,7 @@ const INSTRUCTIONS = `How to investigate an incident with tcai-ops. Skip the ste
 3. Top errors. Use cls() with group: true. On the gateway, add fields for the status and path. Look into the largest group and the one that started first.
 4. One request. Take the traceId of a group and call trace(). The oldest error in it is the best lead, not the last one.
 5. Detail. Call around({ row }) on that error to see what led to it.
-6. Infrastructure. For high memory or CPU, restarts, timeouts or a service that stops logging, call tke() for the workloads, then by: "pod" for the suspect one, and by: "node" if many are affected. Why a pod restarted is only in the cluster events: search their service with cls() if services() lists one.
+6. Infrastructure. For high memory or CPU, restarts, timeouts or a service that stops logging, call tke() for the workloads, then by: "pod" for the suspect one, and by: "node" if many are affected. For alarms that fired, resource events, node pools or machines that stopped sending logs, use the search tool to find the action. Why a pod restarted is only in the cluster events: search their service with cls() if services() lists one.
 7. Check. Compare with a period before the incident. An error that was as common then is not the cause.
 
 Do steps that don't depend on each other in one script, with Promise.all. Return groups and counts first, and full rows only for the few that matter.
