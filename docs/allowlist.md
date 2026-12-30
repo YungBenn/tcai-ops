@@ -39,6 +39,10 @@ The command prints flags for every listed action. A flag is a reason to look, no
 
 Then read `git diff src/allowlist.json`. Check that each added action only reads, and that new parameters on existing actions are ones a script may send.
 
-Never add these `tke` actions, because they return a kubeconfig, password or token: `DescribeClusterKubeconfig`, `DescribeClusterSecurity`, `DescribeTKEEdgeClusterCredential`, `DescribeTKEEdgeExternalKubeconfig` and `DescribeTKEEdgeScript`. `tke.DescribeClusterInstances` is flagged for `UserScript`, which the masking removes.
+Never add these `tke` actions, because they return a kubeconfig, password or token: `DescribeClusterKubeconfig`, `DescribeClusterSecurity`, `DescribeTKEEdgeClusterCredential`, `DescribeTKEEdgeExternalKubeconfig` and `DescribeTKEEdgeScript`. `tke.DescribeClusterInstances` and `tke.DescribeClusterNodePools` are flagged for `UserScript`, which the masking removes.
+
+Don't add `tke.DescribeAddon`, `tke.DescribeLogConfigs` or `cls.DescribeAlarms` either. They return raw settings or webhook headers, which can hold secrets.
+
+`cls.DescribeIndex` is flagged for `Tokenizer`, the characters that split words. It is no secret, but the masking removes it because of its name.
 
 Don't add `cam.GetUserAppId`: it is only for saving a key and renewing a TCCLI sign-in, and scripts can't call it.

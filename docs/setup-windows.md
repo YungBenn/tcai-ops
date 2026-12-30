@@ -209,6 +209,15 @@ If event storage is on, add its topic to `services.json`, so that Claude can sea
 
 If it is off, ask a cluster admin. TCAI Ops can't turn it on. Without it, Kubernetes keeps events for about an hour.
 
+## 10. Live test of alarms, events and node pools
+
+1. **Search tool.** "Use the tcai-ops search tool to find actions for alarms." It must name `cls.DescribeAlertRecordHistory` and `monitor.DescribeAlarmHistories`.
+2. **Alarms.** "Which alarms fired in `<account>` in the last 24 hours?" Compare one from CLS and one from monitoring with the console.
+3. **Log machines.** "Which machines in `<account>` stopped sending logs?" Compare with the machine groups in the CLS console.
+4. **Log fields.** "Which fields of the topic of `<service>` can be searched?" Compare with the index settings in the CLS console. `Tokenizer` shows as `[removed]`, which is expected.
+5. **Events and metrics.** "Which product events did `<account>` have in the last 7 days, and which metrics does the `QCE/TKE2` namespace have?"
+6. **Node pools.** "Is a node pool of `<cluster>` at its maximum size?" `UserScript` and `PreStartUserScript` must be empty, missing or `[removed]`.
+
 ## Known gaps
 
 Masking works by patterns and field names, so some values can still show. For the ones marked *, listing the field that holds the value under `"mask"` in the service map covers it.

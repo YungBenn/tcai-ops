@@ -211,9 +211,12 @@ test("tke needs a known account", async () => {
   expect(received).toEqual([]);
 });
 
-test("the startup scripts of a node are removed", async () => {
+test("the startup scripts of a node and a node pool are removed", async () => {
   const script = Buffer.from("export DB_PASSWORD=made-up-1").toString("base64");
   answerWith(() => ({
+    NodePoolSet: [
+      { Name: "pool-1", UserScript: script, PreStartUserScript: script },
+    ],
     InstanceSet: [
       {
         InstanceId: "ins-ab12cd34",
@@ -237,4 +240,13 @@ test("the startup scripts of a node are removed", async () => {
       PreStartUserScript: "[removed]",
     },
   });
+  const pools = await run(`return tencent({ account: "dt",
+    action: "tke.DescribeClusterNodePools", params: { ClusterId: "cls-aaaa1111" } })`);
+  expect(pools.value.NodePoolSet).toEqual([
+    {
+      Name: "pool-1",
+      UserScript: "[removed]",
+      PreStartUserScript: "[removed]",
+    },
+  ]);
 });

@@ -422,5 +422,446 @@
       "required": ["ClusterIds"],
       "additionalProperties": false
     }
+  },
+  "cls.DescribeIndex": {
+    "version": "2020-10-16",
+    "description": "This API is used to get the index configuration information.",
+    "params": {
+      "type": "object",
+      "properties": {
+        "TopicId": {
+          "type": "string",
+          "description": "log topic Id Obtain the log topic Id through Get Log Topic List ."
+        }
+      },
+      "required": ["TopicId"],
+      "additionalProperties": false
+    }
+  },
+  "cls.DescribeAlertRecordHistory": {
+    "version": "2020-10-16",
+    "description": "This API is used to get alarm records, such as today's uncleared alarms.",
+    "params": {
+      "type": "object",
+      "properties": {
+        "From": {
+          "type": "integer",
+          "description": "Start time of the query time range, unix timestamp in milliseconds (ms)"
+        },
+        "To": {
+          "type": "integer",
+          "description": "End time of query time range, unix timestamp in milliseconds (ms)"
+        },
+        "Offset": {
+          "type": "integer",
+          "description": "Page offset. Default value: 0"
+        },
+        "Limit": {
+          "type": "integer",
+          "description": "Maximum number of entries per page. Maximum value: 100"
+        },
+        "Filters": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "Key": {
+                "type": "string",
+                "description": "Fields that need to be filtered."
+              },
+              "Values": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Values to be filtered"
+              }
+            },
+            "required": ["Key", "Values"],
+            "additionalProperties": false
+          },
+          "description": "- alertId: Filter by alarm policy ID. Type: String; optional - topicId: Filter by ID of monitored object. Type: String; optional - status: Filter by alarm status. Type: String, optional. Valid values: `0` (uncleared), `1` (cleared), `2` (expired) - alarmLevel: Filter by alarm severity. Type: String, optional. Valid values: `0` (Warn), `1` (Info), `2` (Critical) Each request can have up to 10 `Filters` and 100 `Filter.Values`."
+        }
+      },
+      "required": ["From", "To", "Offset", "Limit"],
+      "additionalProperties": false
+    }
+  },
+  "cls.DescribeMachineGroups": {
+    "version": "2020-10-16",
+    "description": "This API is used to get the list of machine groups.",
+    "params": {
+      "type": "object",
+      "properties": {
+        "Filters": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "Key": {
+                "type": "string",
+                "description": "Fields that need to be filtered."
+              },
+              "Values": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Values to be filtered"
+              }
+            },
+            "required": ["Key", "Values"],
+            "additionalProperties": false
+          },
+          "description": "Filter criteria. machineGroupName - Filter by [Machine Group Name]. - Type: String -Required: No machineGroupId - Filter by [machine group ID]. - Type: String -Required: No osType - Filter by [Operating System Type]. 0: Linux; 1: Windows. -Type: Int -Required: No tagKey - Filter by [Tag key]. - Type: String -Required: No tag:tagKey -Filter by [tag key-value pair]. Replace tagKey with a specific tag key. - Type: String -Required: No The maximum number of Filters per request is 10, and the maximum for Filter.Values is 5."
+        },
+        "Offset": {
+          "type": "integer",
+          "description": "Page offset. Default value: 0"
+        },
+        "Limit": {
+          "type": "integer",
+          "description": "Maximum number of entries per page. Default value: 20. Maximum value: 100"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "cls.DescribeMachines": {
+    "version": "2020-10-16",
+    "description": "This API is used to get the status of a machine under the specified machine group.",
+    "params": {
+      "type": "object",
+      "properties": {
+        "GroupId": {
+          "type": "string",
+          "description": "Machine group ID to query. -Obtain the machine group ID by searching the machine group list (https://www.tencentcloud.com/document/api/614/56438?from_cn_redirect=1)."
+        },
+        "Filters": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "Key": {
+                "type": "string",
+                "description": "Fields that need to be filtered."
+              },
+              "Values": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Values to be filtered"
+              }
+            },
+            "required": ["Key", "Values"],
+            "additionalProperties": false
+          },
+          "description": "ip -Filter by ip. -Type: String -Required: No instance -Filter by instance id. -Type: String -Required: No version - Filter by LogListener version. -Type: String -Required: No status - Filter by machine status. -Type: String -Optional: No. -Available values: 0: offline, 1: normal offlineTime - Filter by machine offline time. -Type: String -Optional: No. -Available values: 0: no offline time, 12: within 12 hours, 24: within a day, 48: within two days, 99: before two days Each request can have up to 10 Filters. The upper limit of Filter.Values is 100."
+        },
+        "Offset": {
+          "type": "integer",
+          "description": "Pagination offset."
+        },
+        "Limit": {
+          "type": "integer",
+          "description": "Limit on the number of entries per page. A maximum of 100 entries are supported."
+        }
+      },
+      "required": ["GroupId"],
+      "additionalProperties": false
+    }
+  },
+  "monitor.DescribeAlarmHistories": {
+    "version": "2018-07-24",
+    "description": "This API is used to query the alarm records. Note: **If you use a sub-account, you can only query the alarm records of authorized projects** or uncategorized products.",
+    "params": {
+      "type": "object",
+      "properties": {
+        "Module": {
+          "type": "string",
+          "description": "Value fixed at \"monitor\""
+        },
+        "PageNumber": {
+          "type": "integer",
+          "description": "Page number starting from 1. Default value: 1"
+        },
+        "PageSize": {
+          "type": "integer",
+          "description": "Number of entries per page. Value range: 1–100. Default value: 20"
+        },
+        "Order": {
+          "type": "string",
+          "description": "Sort by the first occurrence time in descending order by default. Valid values: ASC (ascending), DESC (descending)"
+        },
+        "StartTime": {
+          "type": "integer",
+          "description": "Start time, which is the timestamp one day ago by default and the time when the alarm `FirstOccurTime` first occurs. An alarm record can be searched only if its `FirstOccurTime` is later than the `StartTime`."
+        },
+        "EndTime": {
+          "type": "integer",
+          "description": "End time, which is the current timestamp and the time when the alarm `FirstOccurTime` first occurs. An alarm record can be searched only if its `FirstOccurTime` is earlier than the `EndTime`."
+        },
+        "MonitorTypes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Filter by monitor type. Valid values: \"MT_QCE\" (Tencent Cloud service monitoring), \"MT_TAW\" (application performance monitoring), \"MT_RUM\" (frontend performance monitoring), \"MT_PROBE\" (cloud automated testing). If this parameter is left empty, all types will be queried by default."
+        },
+        "AlarmObject": {
+          "type": "string",
+          "description": "Filter by alarm object. Fuzzy search with string is supported"
+        },
+        "AlarmStatus": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Filter by alarm status. Valid values: ALARM (not resolved), OK (resolved), NO_CONF (expired), NO_DATA (insufficient data). If this parameter is left empty, all will be queried by default"
+        },
+        "ProjectIds": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "description": "Filter by project ID. Valid values: `-1` (no project), `0` (default project)"
+        },
+        "InstanceGroupIds": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "description": "Filter by instance group ID"
+        },
+        "Namespaces": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "MonitorType": {
+                "type": "string",
+                "description": "Monitor type"
+              },
+              "Namespace": {
+                "type": "string",
+                "description": "Policy type value"
+              }
+            },
+            "required": ["MonitorType", "Namespace"],
+            "additionalProperties": false
+          },
+          "description": "Filter by policy type. Monitoring type and policy type are first-level and second-level filters respectively and both need to be passed in. For example, `[{\"MonitorType\": \"MT_QCE\", \"Namespace\": \"cvm_device\"}]`"
+        },
+        "MetricNames": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Filter by metric name"
+        },
+        "PolicyName": {
+          "type": "string",
+          "description": "Fuzzy search by policy name"
+        },
+        "Content": {
+          "type": "string",
+          "description": "Fuzzy search by alarm content"
+        },
+        "ReceiverUids": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "description": "Search by recipient"
+        },
+        "ReceiverGroups": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "description": "Search by recipient group"
+        },
+        "PolicyIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Search by alarm policy ID list"
+        }
+      },
+      "required": ["Module"],
+      "additionalProperties": false
+    }
+  },
+  "monitor.DescribeProductEventList": {
+    "version": "2018-07-24",
+    "description": "This API is used to get the list of product events by page.",
+    "params": {
+      "type": "object",
+      "properties": {
+        "Module": {
+          "type": "string",
+          "description": "API component name. It is fixed to monitor."
+        },
+        "ProductName": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Filter by product type. For example, \"cvm\" indicates Cloud Virtual Machine."
+        },
+        "EventName": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Filter by event name. For example, \"guest_reboot\" indicates instance restart."
+        },
+        "InstanceId": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Affected object, such as \"ins-19708ino\"."
+        },
+        "Dimensions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "Name": {
+                "type": "string",
+                "description": "Dimension name."
+              },
+              "Value": {
+                "type": "string",
+                "description": "Dimension value."
+              }
+            },
+            "required": ["Name", "Value"],
+            "additionalProperties": false
+          },
+          "description": "Filter by dimension, such as by public IP: 10.0.0.1."
+        },
+        "RegionList": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Region filter parameter for service events."
+        },
+        "Type": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Filter by event type. Valid values: [\"status_change\",\"abnormal\"], which indicate events whose statuses have changed and events with exceptions respectively."
+        },
+        "Status": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Filter by event status. Valid values: [\"recover\",\"alarm\",\"-\"], which indicate that an event has been recovered, has not been recovered, and has no status respectively."
+        },
+        "Project": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Filter by project ID."
+        },
+        "IsAlarmConfig": {
+          "type": "integer",
+          "description": "Filter by alarm status configuration. The value 1 indicates that the alarm status has been configured. The value 0 indicates that the alarm status has not been configured."
+        },
+        "TimeOrder": {
+          "type": "string",
+          "description": "Sorting by update time. The value ASC indicates the ascending order. The value DESC indicates the descending order. The default value is DESC."
+        },
+        "StartTime": {
+          "type": "integer",
+          "description": "Start time, which is the timestamp one day prior by default."
+        },
+        "EndTime": {
+          "type": "integer",
+          "description": "End time, which is the current timestamp by default."
+        },
+        "Offset": {
+          "type": "integer",
+          "description": "Page offset. The default value is 0."
+        },
+        "Limit": {
+          "type": "integer",
+          "description": "The number of parameters that can be returned on each page. The default value is 20."
+        }
+      },
+      "required": ["Module"],
+      "additionalProperties": false
+    }
+  },
+  "monitor.DescribeBaseMetrics": {
+    "version": "2018-07-24",
+    "description": "This API is used to get the attributes of basic metrics.",
+    "params": {
+      "type": "object",
+      "properties": {
+        "Namespace": {
+          "type": "string",
+          "description": "Service namespace. Tencent Cloud services have different namespaces. For more information on service namespaces, see the monitoring metric documentation of each service. For example, see CVM Monitoring Metrics for the namespace of CVM"
+        },
+        "MetricName": {
+          "type": "string",
+          "description": "Metric name. Tencent Cloud services have different metric names. For more information on metric names, see the monitoring metric documentation of each service. For example, see CVM Monitoring Metrics for the metric names of CVM"
+        },
+        "Dimensions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Filter by dimension. This parameter is optional."
+        }
+      },
+      "required": ["Namespace"],
+      "additionalProperties": false
+    }
+  },
+  "tke.DescribeClusterNodePools": {
+    "version": "2018-05-25",
+    "description": "This API is used to query the node pool list",
+    "params": {
+      "type": "object",
+      "properties": {
+        "ClusterId": {
+          "type": "string",
+          "description": "ClusterId (cluster ID)"
+        },
+        "Filters": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "Name": {
+                "type": "string",
+                "description": "Filters."
+              },
+              "Values": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Filter values."
+              }
+            },
+            "required": ["Name", "Values"],
+            "additionalProperties": false
+          },
+          "description": "· \"Name\":\"NodePoolsName\",\"Values\": [\"test\"] Filter by [Node Pool Name]. Type: String Required: No · \"Name\":\"NodePoolsId\",\"Values\": [\"np-d2mb2zb\"] Filter by [Node Pool ID]. Type: String Required: No · \"Name\":\"Tags\",\"Values\": [\"abc:1\"] Filter by [Key-value Pairs of Tags]. Type: String Required: No"
+        }
+      },
+      "required": ["ClusterId"],
+      "additionalProperties": false
+    }
   }
 }
