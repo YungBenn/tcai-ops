@@ -15,6 +15,7 @@ type Member = {
   name: string;
   type: string;
   member: string;
+  document?: string;
   required?: boolean;
   disabled?: boolean;
 };
@@ -25,7 +26,10 @@ type Spec = {
   >;
   objects: Record<string, { members: Member[] }>;
 };
-type Listed = Record<string, { version: string; params?: unknown }>;
+type Listed = Record<
+  string,
+  { version: string; description?: string; params?: unknown }
+>;
 
 const SCALARS: Record<string, string> = {
   string: "string",
@@ -37,6 +41,14 @@ const SCALARS: Record<string, string> = {
   float: "number",
   bool: "boolean",
 };
+
+/** One line of text, without the HTML and links in Tencent's descriptions. */
+const plainText = (document = "") =>
+  document
+    .replace(/\[([^\]]*)\]\(https?:[^)]*\)/g, "$1")
+    .replace(/<\/?[a-z][^>]*>/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 
 function objectSchema(spec: Spec, name: string, seen: string[]): object {
   const object = spec.objects[name];
@@ -53,9 +65,15 @@ function objectSchema(spec: Spec, name: string, seen: string[]): object {
         const value = scalar
           ? { type: scalar }
           : objectSchema(spec, member.member, [...seen, name]);
+        const description = plainText(member.document);
         return [
           member.name,
-          member.type === "list" ? { type: "array", items: value } : value,
+          {
+            ...(member.type === "list"
+              ? { type: "array", items: value }
+              : value),
+            ...(description && { description }),
+          },
         ];
       }),
     ),
@@ -103,7 +121,11 @@ async function readAction(folder: string, action: string, version: string) {
   if (word) flags.push(`the description mentions a write ("${word}")`);
 
   return {
-    entry: { version, params: objectSchema(spec, found.input, []) },
+    entry: {
+      version,
+      description: plainText(found.document),
+      params: objectSchema(spec, found.input, []),
+    },
     flags: flags.map((flag) => `${action}: ${flag}`),
   };
 }

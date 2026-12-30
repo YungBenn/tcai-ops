@@ -19,12 +19,12 @@ const SEARCH = `{ TopicId: "t1", From: 1, To: 2, QueryString: "level:ERROR" }`;
 
 useServer();
 
-test("a client sees one tool that explains what a script can use", async () => {
+test("a client sees two tools, and what a script can use", async () => {
   const { tools } = await client.listTools();
-  expect(tools.map((tool) => tool.name)).toEqual(["execute"]);
+  expect(tools.map((tool) => tool.name)).toEqual(["execute", "search"]);
   for (const text of [
     "tencent(",
-    "cls.SearchLog",
+    "the search tool",
     "dt",
     "api",
     "about 6,000 tokens",

@@ -30,7 +30,10 @@ const SPEC = {
   },
   objects: {
     DescribeThingsRequest: object(
-      field("Ids", "list", "string", { required: true }),
+      field("Ids", "list", "string", {
+        required: true,
+        document: "<p>The IDs,\nfrom [the list](https://example.com/list).</p>",
+      }),
       field("Limit", "int", "int64"),
       field("Ratio", "float", "float"),
       field("Deep", "bool", "bool"),
@@ -85,15 +88,20 @@ function generate(...args: string[]) {
 const committed = () => Bun.file(allowlist).text();
 const add = (name: string) => generate(folder, `demo.${name}@2020-01-01`);
 
-test("an added action gets its version and parameters from the spec", async () => {
+test("an added action gets its version, description and parameters from the spec", async () => {
   expect(add("DescribeThings").ok).toBe(true);
   expect(JSON.parse(await committed())).toEqual({
     "demo.DescribeThings": {
       version: "2020-01-01",
+      description: "Returns information.",
       params: {
         type: "object",
         properties: {
-          Ids: { type: "array", items: { type: "string" } },
+          Ids: {
+            type: "array",
+            items: { type: "string" },
+            description: "The IDs, from the list.",
+          },
           Limit: { type: "integer" },
           Ratio: { type: "number" },
           Deep: { type: "boolean" },

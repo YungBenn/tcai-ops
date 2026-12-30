@@ -135,7 +135,7 @@ claude mcp get tcai-ops
 
 Keep `--no-env-file` and `--config`: without them Bun loads `.env` and `bunfig.toml` from whatever folder Claude Code starts in, and a `bunfig.toml` can run code. The output of `claude mcp get` must show both, with full paths. If `claude mcp add` says `unknown option '--no-env-file'`, PowerShell swallowed the `--`: run the same line with `claude.cmd` instead of `claude`.
 
-Start `claude` and run `/mcp`. `tcai-ops` must be connected, with one tool, `execute`.
+Start `claude` and run `/mcp`. `tcai-ops` must be connected, with two tools, `execute` and `search`.
 
 To update later, run this and restart Claude Code. Your keys and service map stay as they are.
 

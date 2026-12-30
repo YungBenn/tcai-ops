@@ -49,6 +49,8 @@ Service names come from your service map. A script can also use:
 | `tke()`      | Peak memory and CPU, and restarts, in Kubernetes      |
 | `tencent()`  | Tencent's own response to one of the allowed actions  |
 
+A second tool, `search`, lets Claude find an allowed action and its parameters. It doesn't search logs.
+
 The server also gives Claude a short guide for incidents: find the start time, group the errors, follow one request, read the lines around it, then check the memory, CPU and restarts.
 
 `cls` can group equal errors with `group: true`, and return more fields with `fields: ["status"]`.

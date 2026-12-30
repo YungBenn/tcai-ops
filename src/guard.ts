@@ -41,7 +41,6 @@ const allowlist = new Map(
     },
   ]),
 );
-export const ACTIONS = [...allowlist.keys()];
 
 const Call = z.strictObject({
   action: z.string(),
@@ -255,7 +254,7 @@ export async function callTencent(
   const allowed = allowlist.get(call.action);
   if (!allowed) {
     throw new Error(
-      `"${call.action}" is not on the allowlist. Allowed actions: ${ACTIONS.join(", ")}`,
+      `"${call.action}" is not on the allowlist. Allowed actions: ${[...allowlist.keys()].join(", ")}`,
     );
   }
   const account = ACCOUNTS.find((name) => name === call.account);

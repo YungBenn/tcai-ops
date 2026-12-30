@@ -97,7 +97,7 @@ The first version proves one path end to end: find gateway errors in IT API, fin
 - TypeScript on Bun, run as a local stdio MCP server for one user. Bun is also the package manager and test runner, so Node and npm are not needed. No hosting, login or multi-user support.
 - An MCP server with a sandbox, not a CLI (ADR 0001).
 - The server gives Claude a short guide on how to investigate an incident, as MCP instructions. It works from any folder, unlike a skill in this repo.
-- One tool, `execute`. A `search` tool and API catalog wait until there are enough actions to need them.
+- Two tools. `execute` runs a script. `search`, added on 2026-12-30, finds an allowed action and its parameters, because the description of `execute` has no room to list them all. It searches the allowlist only, not logs, and sends nothing to Tencent.
 - Main parts: the MCP server, the sandbox, the guard, the masker, configuration, and a small command line for saving keys and drafting the service map.
 - Libraries: the official MCP TypeScript SDK v2, QuickJS compiled to WebAssembly for the sandbox, and only the common package of the Tencent SDK. Use the QuickJS variant that embeds its WebAssembly, because the default one fails inside a compiled Bun executable.
 - Bun loads `.env` and `bunfig.toml` from the folder it starts in, and a `bunfig.toml` can run code. Claude Code may start TCAI Ops from any project, so both must be turned off, when run from source and when compiled.
@@ -134,7 +134,7 @@ The first version proves one path end to end: find gateway errors in IT API, fin
 
 ### Guard
 
-- The allowlist is a committed file, generated from Tencent's API spec and reviewed by hand (ADR 0002). It also holds each action's parameters, which are checked before sending.
+- The allowlist is a committed file, generated from Tencent's API spec and reviewed by hand (ADR 0002). It also holds each action's description and parameters. The parameters are checked before sending.
 - The first allowlist: `cls.SearchLog`, `cls.DescribeLogContext`, `cls.DescribeLogHistogram`, `cls.DescribeTopics`.
 - Added for TKE on 2026-12-25: `monitor.DescribeStatisticData`, `tke.DescribeClusters`, `tke.DescribeClusterStatus`, `tke.DescribeClusterInstances`, `tke.DescribeLogSwitches`. The TKE actions that return a kubeconfig, password or token stay off the list.
 - `cam.GetUserAppId` is used only when saving a key, to get its account ID, and to renew a TCCLI sign-in. `sts.GetCallerIdentity` refuses the type of key CloudShell gives. Scripts can't call it.
@@ -203,7 +203,6 @@ Cases to cover through the seam:
 - Metrics other than TKE's, APM, alarms, databases and all other products.
 - "Likely" matching by customer or order ID, and "Possible" matching by path and time.
 - Ready-made scripts for RCA, SVA checks and shift handover.
-- The `search` tool and API catalog.
 - A command that reveals the real value behind a stand-in.
 - Protection against a deliberately hostile agent. That needs a read-only key from the cloud admin.
 
