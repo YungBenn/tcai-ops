@@ -1,23 +1,29 @@
 {
   "cls.SearchLog": {
     "version": "2020-10-16",
+    "description": "This API is used to retrieve and analyze logs. Please note the following matters when using this API. 1. Besides being subject to the default API request rate limit, for a single log topic, the number of concurrent queries cannot exceed 15. 2. The API's return data packet maximum is 49MB. It is recommended to enable gzip compression (HTTP Request Header Accept-Encoding: gzip).",
     "params": {
       "type": "object",
       "properties": {
         "From": {
-          "type": "integer"
+          "type": "integer",
+          "description": "Start time for logs to be searched and analyzed, Unix timestamp (ms)"
         },
         "To": {
-          "type": "integer"
+          "type": "integer",
+          "description": "End time for logs to be searched and analyzed, Unix timestamp (ms)"
         },
         "QueryString": {
-          "type": "string"
+          "type": "string",
+          "description": "The retrieval analysis statement has a maximum length of 12KB. The statement consists of [retrieval condition] | [SQL statement] . When there is no need to perform statistical analysis on logs, the pipe character | and SQL statement can be omitted. Use * or an empty string to search all logs. Default value: empty string"
         },
         "QuerySyntax": {
-          "type": "integer"
+          "type": "integer",
+          "description": "Search syntax rules. Default value is 1. Recommended for use is 1. 0: Lucene syntax 1: CQL syntax (CLS Query Language, dedicated retrieval syntax for log service) For details, see retrieval condition syntax rules . Default value: 1"
         },
         "TopicId": {
-          "type": "string"
+          "type": "string",
+          "description": "Log topic ID to be retrieved and analyzed. Only one can be specified. If needed to retrieve multiple log topics at the same time, please use the Topics parameter. TopicId and Topics cannot include both. Only select one in a single request."
         },
         "Topics": {
           "type": "array",
@@ -25,35 +31,45 @@
             "type": "object",
             "properties": {
               "TopicId": {
-                "type": "string"
+                "type": "string",
+                "description": "ID of the log topic to be searched for"
               },
               "Context": {
-                "type": "string"
+                "type": "string",
+                "description": "You can pass through the `Context` value (validity: 1 hour) returned by the last API to continue to get logs, which can get up to 10,000 raw logs."
               }
             },
             "additionalProperties": false
-          }
+          },
+          "description": "Log topic list for retrieval and analysis supports a maximum of 50 log topics. Use TopicId to retrieve a single log topic. TopicId and Topics cannot be used simultaneously. Only select one in a single request."
         },
         "Sort": {
-          "type": "string"
+          "type": "string",
+          "description": "Whether raw logs are returned in time sequence. Value range: asc (ascending), desc (descending). Default is desc. Note: Only valid when the search and analysis statement (Query) does not contain SQL. For SQL result sorting, see SQL ORDER BY syntax ."
         },
         "Limit": {
-          "type": "integer"
+          "type": "integer",
+          "description": "Number of raw logs returned in a single query. Default is 100, maximum value is 1000. Note: Only valid when the search and analysis statement (Query) does not contain SQL. For the method for specifying SQL result count, see SQL LIMIT syntax . There are two methods to retrieve more logs: Context: Pass the Context value returned by the last API call to retrieve more logs. The total number of raw logs that can be obtained is up to 10,000 entries. Offset: The offset refers to the line number from which raw logs start to return. There is no log entry limit."
         },
         "Offset": {
-          "type": "integer"
+          "type": "integer",
+          "description": "Offset of the raw log Query, indicating the line number from which the raw log starts to return, defaults to 0. Note: Valid only when the retrieval statement (Query) does not contain SQL Cannot be used with Context parameter simultaneously Applicable only for single log topic retrieval"
         },
         "Context": {
-          "type": "string"
+          "type": "string",
+          "description": "Pass the Context value returned by the last API call to obtain more logs later. The total number of raw logs that can be retrieved is up to 10,000 entries, with an expiration time of 1 hour. Note: When passing this parameter, do not modify other parameters except this one. Applicable only for single log topic retrieval. To retrieve multiple log topics, use the Context in Topics. Valid only when the search and analysis statement (Query) does not contain SQL. For SQL to obtain follow-up results, see SQL LIMIT syntax ."
         },
         "SamplingRate": {
-          "type": "number"
+          "type": "number",
+          "description": "Whether to sample raw logs first and then perform statistical analysis when executing statistical analysis (SQL included in Query). 0: auto-sample; 0–1: sample at the specified sampling rate, such as 0.02; 1: indicates no sampling, that is, precise analysis. The default value is 1."
         },
         "UseNewAnalysis": {
-          "type": "boolean"
+          "type": "boolean",
+          "description": "true means using the new retrieval result return method, and output parameters AnalysisRecords and Columns are valid. false means using the old retrieval result return method, and output AnalysisResults and ColNames are valid. There is a slight difference in encoding format between the two return methods. Recommend using true."
         },
         "HighLight": {
-          "type": "boolean"
+          "type": "boolean",
+          "description": "Whether to highlight keywords that meet retrieval criteria, generally used for highlighting. Only key-value retrieval is supported, full-text retrieval is not supported."
         }
       },
       "required": ["From", "To"],
@@ -62,35 +78,45 @@
   },
   "cls.DescribeLogContext": {
     "version": "2020-10-16",
+    "description": "This API is used to search for content near the log context. For more details, see Context Search.The maximum value of API's return data packet is 49MB. It is recommended to enable gzip compression (HTTP Request Header Accept-Encoding: gzip).",
     "params": {
       "type": "object",
       "properties": {
         "TopicId": {
-          "type": "string"
+          "type": "string",
+          "description": "Log topic Id to query. -Obtain the log topic Id through Get Log Topic List. - Obtain the log topic Id through Create Log Topic."
         },
         "BTime": {
-          "type": "string"
+          "type": "string",
+          "description": "Log time, which is the Time in the Results structure in the returned information of the retrieve and analyze logs api, should be converted from the millisecond-level Unix timestamp to a string in the YYYY-mm-dd HH:MM:SS.FFF format according to the UTC+8 time zone."
         },
         "PkgId": {
-          "type": "string"
+          "type": "string",
+          "description": "Log package sequence number, which is the PkgId in the Results structure returned by the retrieve and analyze logs api (https://www.tencentcloud.com/document/product/614/56447?from_cn_redirect=1)."
         },
         "PkgLogId": {
-          "type": "integer"
+          "type": "integer",
+          "description": "Sequence number of a log within the log package, which is the PkgLogId in the Results structure returned by the retrieve and analyze logs api."
         },
         "PrevLogs": {
-          "type": "integer"
+          "type": "integer",
+          "description": "The previous ${PrevLogs} logs. Default value: 10."
         },
         "NextLogs": {
-          "type": "integer"
+          "type": "integer",
+          "description": "The next ${NextLogs} logs. Default value: 10."
         },
         "Query": {
-          "type": "string"
+          "type": "string",
+          "description": "Query statement, filtering the log context with a maximum length of 12KB The statement consists of [retrieval criteria] and does not support SQL statement."
         },
         "From": {
-          "type": "integer"
+          "type": "integer",
+          "description": "Context search start time, unit: millisecond-level timestamp Note: -When From is empty, it means no restrictions on the start time of context search. -From and To are not empty, From < To -Currently, the system only supports the Shanghai/Virginia/Singapore region."
         },
         "To": {
-          "type": "integer"
+          "type": "integer",
+          "description": "End time of context search. Measurement unit: millisecond-level timestamp. Note: -When To is empty, it means no restrictions on the end time of context search. -From and To are not empty, From < To -Currently, the system only supports the Shanghai/Virginia/Singapore region."
         }
       },
       "required": ["TopicId", "BTime", "PkgId", "PkgLogId"],
@@ -99,26 +125,33 @@
   },
   "cls.DescribeLogHistogram": {
     "version": "2020-10-16",
+    "description": "This API is used to get a log count histogram.",
     "params": {
       "type": "object",
       "properties": {
         "From": {
-          "type": "integer"
+          "type": "integer",
+          "description": "Start time of the log to be queried, which is a Unix timestamp in milliseconds"
         },
         "To": {
-          "type": "integer"
+          "type": "integer",
+          "description": "End time of the log to be queried, which is a Unix timestamp in milliseconds"
         },
         "Query": {
-          "type": "string"
+          "type": "string",
+          "description": "Retrieval analysis statement. The statement consists of [retrieval condition] | [SQL statement]. When there is no need to perform statistical analysis on logs, the pipe character | and SQL statement can be omitted. Use * or an empty string to search all logs."
         },
         "TopicId": {
-          "type": "string"
+          "type": "string",
+          "description": "Log topic ID to query -Obtain the log topic Id through Get Log Topic List."
         },
         "Interval": {
-          "type": "integer"
+          "type": "integer",
+          "description": "Interval in milliseconds. Condition: (To-From) / Interval <= 200"
         },
         "SyntaxRule": {
-          "type": "integer"
+          "type": "integer",
+          "description": "Search syntax. Valid values: `0` (default): Lucene; `1`: CQL For more information, see Search Syntax ."
         }
       },
       "required": ["From", "To", "Query"],
@@ -127,6 +160,7 @@
   },
   "cls.DescribeTopics": {
     "version": "2020-10-16",
+    "description": "This API is used to obtain logs or metric topic lists and supports pagination.",
     "params": {
       "type": "object",
       "properties": {
@@ -136,30 +170,37 @@
             "type": "object",
             "properties": {
               "Key": {
-                "type": "string"
+                "type": "string",
+                "description": "Fields that need to be filtered."
               },
               "Values": {
                 "type": "array",
                 "items": {
                   "type": "string"
-                }
+                },
+                "description": "Values to be filtered"
               }
             },
             "required": ["Key", "Values"],
             "additionalProperties": false
-          }
+          },
+          "description": "Filter topicName by [topic name]. The default is fuzzy matching. You can set the PreciseSearch parameter to exact match. Type: String. Required: No logsetName filters by [logset name], defaults to fuzzy matching, and can be set to exact match using the PreciseSearch parameter. Type: String. Required: No topicId filters by [topic ID]. Type: String. Required: No logsetId filters by [logset ID]. You can call the DescribeLogsets API to query the list of created logsets or log in to the console to view. You can also call the CreateLogset API to create logset. Type: String. Required: No tagKey Filter by [tag key]. Type: String. Required: No tag:tagKey - filter by [tag key-value pair]. Replace tagKey with a specific tag key, such as tag:exampleKey. Type: String. Required: no storageType filters by [storage type of the topic]. Value range: hot (standard storage), cold (infrequent storage). Type: String. Required: No Note: Each request can have up to 10 Filters. The upper limit of Filter.Values is 100."
         },
         "Offset": {
-          "type": "integer"
+          "type": "integer",
+          "description": "Page offset. Default value: 0."
         },
         "Limit": {
-          "type": "integer"
+          "type": "integer",
+          "description": "Maximum number of entries per page. Default value: 20. Maximum value: 100."
         },
         "PreciseSearch": {
-          "type": "integer"
+          "type": "integer",
+          "description": "Control whether the related fields in Filters are exact matches. 0: Default value. topicName and logsetName use fuzzy matching 1: topicName Exact match 2: Exact match by logsetName 3: Exact match by both topicName and logsetName"
         },
         "BizType": {
-          "type": "integer"
+          "type": "integer",
+          "description": "Topic type -0: Log topic, default value -Metric topic"
         }
       },
       "additionalProperties": false
@@ -167,20 +208,24 @@
   },
   "monitor.DescribeStatisticData": {
     "version": "2018-07-24",
+    "description": "This API is used to query monitoring data by dimension conditions.",
     "params": {
       "type": "object",
       "properties": {
         "Module": {
-          "type": "string"
+          "type": "string",
+          "description": "Module, whose value is fixed at `monitor`"
         },
         "Namespace": {
-          "type": "string"
+          "type": "string",
+          "description": "Namespace. Valid values: `QCE`, `TKE2`."
         },
         "MetricNames": {
           "type": "array",
           "items": {
             "type": "string"
-          }
+          },
+          "description": "Metric name list"
         },
         "Conditions": {
           "type": "array",
@@ -188,36 +233,44 @@
             "type": "object",
             "properties": {
               "Key": {
-                "type": "string"
+                "type": "string",
+                "description": "Dimension"
               },
               "Operator": {
-                "type": "string"
+                "type": "string",
+                "description": "Operator. Valid values: eq (equal to), ne (not equal to), in"
               },
               "Value": {
                 "type": "array",
                 "items": {
                   "type": "string"
-                }
+                },
+                "description": "Dimension value. If `Operator` is `eq` or `ne`, only the first element will be used"
               }
             },
             "required": ["Key", "Operator", "Value"],
             "additionalProperties": false
-          }
+          },
+          "description": "Dimension condition. The `=` and `in` operators are supported"
         },
         "Period": {
-          "type": "integer"
+          "type": "integer",
+          "description": "Statistical period in seconds. Default value: 300. Optional values: 60, 300, 3,600, and 86,400. Due to the storage period limit, the statistical period is subject to the time range of statistics: 60s: The time range is less than 12 hours, and the timespan between `StartTime` and the current time cannot exceed 15 days. 300s: The time range is less than three days, and the timespan between `StartTime` and the current time cannot exceed 31 days. 3,600s: The time range is less than 30 days, and the timespan between `StartTime` and the current time cannot exceed 93 days. 86,400s: The time range is less than 186 days, and the timespan between `StartTime` and the current time cannot exceed 186 days."
         },
         "StartTime": {
-          "type": "string"
+          "type": "string",
+          "description": "Start time, which is the current time by default, such as 2020-12-08T19:51:23+08:00"
         },
         "EndTime": {
-          "type": "string"
+          "type": "string",
+          "description": "End time, which is the current time by default, such as 2020-12-08T19:51:23+08:00"
         },
         "GroupBys": {
           "type": "array",
           "items": {
             "type": "string"
-          }
+          },
+          "description": "`groupBy` by the specified dimension"
         }
       },
       "required": ["Module", "Namespace", "MetricNames"],
@@ -226,6 +279,7 @@
   },
   "tke.DescribeClusters": {
     "version": "2018-05-25",
+    "description": "This API is used to query clusters list.",
     "params": {
       "type": "object",
       "properties": {
@@ -233,13 +287,16 @@
           "type": "array",
           "items": {
             "type": "string"
-          }
+          },
+          "description": "Cluster ID list (When it is empty, all clusters under the account will be obtained)"
         },
         "Offset": {
-          "type": "integer"
+          "type": "integer",
+          "description": "Offset. Default value: 0"
         },
         "Limit": {
-          "type": "integer"
+          "type": "integer",
+          "description": "Maximum number of output entries. Default value: 20"
         },
         "Filters": {
           "type": "array",
@@ -247,21 +304,25 @@
             "type": "object",
             "properties": {
               "Name": {
-                "type": "string"
+                "type": "string",
+                "description": "Filters."
               },
               "Values": {
                 "type": "array",
                 "items": {
                   "type": "string"
-                }
+                },
+                "description": "Filter values."
               }
             },
             "required": ["Name", "Values"],
             "additionalProperties": false
-          }
+          },
+          "description": "· \"Name\":\"ClusterName\",\"Values\": [\"test\"] Filter by the [cluster name]. Type: String Required: No · \"Name\":\"ClusterType\",\"Values\": [\"MANAGED_CLUSTER\"] Filter by the [cluster type]. Type: String Required: No · \"Name\":\"ClusterStatus\",\"Values\": [\"Running\"] Filter by the [cluster status]. Type: String Required: No · \"Name\":\"vpc-id\",\"Values\": [\"vpc-123qajzs\"] Filter by the [VPC]. Type: String Required: No · \"Name\":\"tag-key\",\"Values\": [\"testKey\"] Filter by the [tag key]. Type: String Required: No · \"Name\":\"tag-value\",\"Values\": [\"testValue\"] Filter by the [tag value]. Type: String Required: No · \"Name\":\"Tags\",\"Values\": [\"abc:1\"] Filter by [key-value pairs of tags]. Type: String Required: No"
         },
         "ClusterType": {
-          "type": "string"
+          "type": "string",
+          "description": "Cluster type, such as `MANAGED_CLUSTER`"
         }
       },
       "additionalProperties": false
@@ -269,6 +330,7 @@
   },
   "tke.DescribeClusterStatus": {
     "version": "2018-05-25",
+    "description": "This API is used to query the information of clusters under the current account.",
     "params": {
       "type": "object",
       "properties": {
@@ -276,7 +338,8 @@
           "type": "array",
           "items": {
             "type": "string"
-          }
+          },
+          "description": "Cluster ID list. All clusters are pulled if it is left empty."
         }
       },
       "additionalProperties": false
@@ -284,26 +347,32 @@
   },
   "tke.DescribeClusterInstances": {
     "version": "2018-05-25",
+    "description": "This API is used to query information of node instances in a cluster.",
     "params": {
       "type": "object",
       "properties": {
         "ClusterId": {
-          "type": "string"
+          "type": "string",
+          "description": "Cluster ID"
         },
         "Offset": {
-          "type": "integer"
+          "type": "integer",
+          "description": "Offset. Default value: 0"
         },
         "Limit": {
-          "type": "integer"
+          "type": "integer",
+          "description": "Maximum number of output entries. Default value: 20"
         },
         "InstanceIds": {
           "type": "array",
           "items": {
             "type": "string"
-          }
+          },
+          "description": "List of instance IDs to be obtained. This parameter is empty by default, which indicates that all instances in the cluster will be pulled."
         },
         "InstanceRole": {
-          "type": "string"
+          "type": "string",
+          "description": "Node role. Valid values are MASTER, WORKER, ETCD, MASTER_ETCD, and ALL. Default value: WORKER."
         },
         "Filters": {
           "type": "array",
@@ -311,18 +380,21 @@
             "type": "object",
             "properties": {
               "Name": {
-                "type": "string"
+                "type": "string",
+                "description": "Filters."
               },
               "Values": {
                 "type": "array",
                 "items": {
                   "type": "string"
-                }
+                },
+                "description": "Filter values."
               }
             },
             "required": ["Name", "Values"],
             "additionalProperties": false
-          }
+          },
+          "description": "Filters include `nodepool-id` and `nodepool-instance-type` (how the instance is added to the pool). For `nodepool-instance-type`, the values can be `MANUALLY_ADDED`, `AUTOSCALING_ADDED` and `ALL`."
         }
       },
       "required": ["ClusterId"],
@@ -331,6 +403,7 @@
   },
   "tke.DescribeLogSwitches": {
     "version": "2018-05-25",
+    "description": "This API is used to query Cluster Log (Auditing, Event, Common Log) Switch List.",
     "params": {
       "type": "object",
       "properties": {
@@ -338,10 +411,12 @@
           "type": "array",
           "items": {
             "type": "string"
-          }
+          },
+          "description": "List of cluster IDs"
         },
         "ClusterType": {
-          "type": "string"
+          "type": "string",
+          "description": "Cluster Type, TKE or EKS"
         }
       },
       "required": ["ClusterIds"],

@@ -12,7 +12,6 @@ import {
 } from "./cls.ts";
 import {
   ACCOUNTS,
-  ACTIONS,
   CallFailed,
   callTencent,
   MAX_RUNNING,
@@ -21,6 +20,7 @@ import {
 import { loadMasker } from "./mask.ts";
 import { deleteOldRecords } from "./records.ts";
 import { MEMORY_LIMIT_MB, runScript, TIME_LIMIT_SECONDS } from "./sandbox.ts";
+import { searchActions } from "./search.ts";
 import { putBack, type Seen } from "./stand-ins.ts";
 import { readTke } from "./tke.ts";
 import { listServices, readAround, readTrace, readTrend } from "./triage.ts";
@@ -50,8 +50,7 @@ Available to the script:
     Rows: memoryMB, memoryPercent, memoryPeakAt, cpuCores, cpuPercent, restartsStart, restartsEnd, ready (lowest) or abnormal (highest), lastSeen. A pod's percent is of its limit.
   await tencent({ action, params, account })
     Calls one read-only Tencent API action. Resolves to Tencent's own response, masked, with times not in WIB. Prefer cls and tke.
-    action: ${ACTIONS.join(", ")}
-    params: as in Tencent's API documentation. Queries are CQL.
+    action, params: the search tool lists the allowed actions with their parameters. Queries are CQL.
     account: ${ACCOUNTS.join(" or ")} (required)
 If an account can't be read, a warning says why. You get the rows read so far, often [], and tencent resolves to null.
 Customer data is masked before the script sees it. An identifier becomes a stand-in such as phone_..., nik_... or masked_..., the same in every account, so match on stand-ins. Any 15 or 16 digit number is masked, also an order ID. Secrets become [removed].
@@ -63,6 +62,10 @@ Example:
   const gateway = await cls({ service: "gateway", query: "status:>=500" });
   const errors = await cls({ service: "order-service", query: "level:ERROR", traceIds: gateway.map((row) => row.traceId) });
   return errors.map((error) => ({ error, gateway: gateway.find((row) => row.traceId === error.traceId) }));`;
+
+const SEARCH_DESCRIPTION = `Find the Tencent Cloud API actions that tencent() in an execute script can call, with their parameters. It searches the list of allowed actions, not logs or other data.
+
+Use it only when cls, trend, trace, around and tke in execute can't answer the question.`;
 
 // Claude Code can cut this at 2,048 characters, so a test keeps it below that.
 const INSTRUCTIONS = `How to investigate an incident with tcai-ops. Skip the steps that the question doesn't need.
@@ -211,6 +214,18 @@ export async function serve(options: Options) {
         ended.abort();
       }
     },
+  );
+  server.registerTool(
+    "search",
+    {
+      description: SEARCH_DESCRIPTION,
+      inputSchema: z.object({
+        query: z.string().describe('A few English words, such as "log topics"'),
+      }),
+    },
+    ({ query }) => ({
+      content: [{ type: "text", text: searchActions(query) }],
+    }),
   );
   await server.connect(new StdioServerTransport());
 }

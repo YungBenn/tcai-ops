@@ -1,6 +1,6 @@
 # Regenerating the allowlist
 
-`src/allowlist.json` lists every action a script can call, with its version and parameters (ADR 0002). It is generated from Tencent's API spec, then reviewed by you.
+`src/allowlist.json` lists every action a script can call, with its version, description and parameters (ADR 0002). It is generated from Tencent's API spec, then reviewed by you.
 
 ## Get the spec
 
